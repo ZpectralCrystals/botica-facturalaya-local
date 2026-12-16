@@ -79,6 +79,27 @@ test('HTTP mutations reject foreign origins and preserve state', async () => {
   assert.ok(inventoryAudit.some(item => item.productId === product.id));
 });
 
+test('HTTP catalog import is atomic when one row is invalid', async () => {
+  const before = await state();
+  const auditBefore = await admin.request('/api/inventory/audit');
+  await action({ type: 'importProducts', products: [
+    productInput({ code: 'HTTP-IMPORT-ROLLBACK', name: 'Fila válida descartada' }),
+    productInput({ code: 'HTTP-001', name: 'Código duplicado' }),
+  ] }, 409);
+  assert.deepEqual(await state(), before);
+  assert.deepEqual(await admin.request('/api/inventory/audit'), auditBefore);
+
+  const imported = await action({ type: 'importProducts', products: [
+    productInput({ code: 'HTTP-IMPORT-A', name: 'Importación A' }),
+    productInput({ code: 'HTTP-IMPORT-B', name: 'Importación B' }),
+  ] });
+  const created = imported.state.products.filter(item => ['HTTP-IMPORT-A', 'HTTP-IMPORT-B'].includes(item.code));
+  assert.deepEqual(created.map(item => item.code).sort(), ['HTTP-IMPORT-A', 'HTTP-IMPORT-B']);
+  assert.ok(created.every(item => item.stock === 0));
+  const audit = await admin.request('/api/inventory/audit');
+  assert.equal(audit.body.filter(item => created.some(product => product.id === item.productId)).length, 2);
+});
+
 test('HTTP purchase receipt, payable report, exact payment and overpayment rollback reconcile', async () => {
   const supplier = (await moduleAction('suppliers', 'save', { code: 'HTTP-SUP', name: 'Proveedor de aceptación', documentType: 'RUC', document: '20123456789' })).record;
   purchase = (await moduleAction('purchases', 'save', {
@@ -180,20 +201,37 @@ test('HTTP hotel settlement keeps three payments, receipt references and service
 });
 
 test('HTTP workshop approval, repair, collection and delivery create one linked receipt', async () => {
-  await moduleAction('workshop-settings', 'save', { name: 'Taller de aceptación', series: 'OS01' });
+  await moduleAction('workshop-settings', 'save', { name: 'Taller de aceptación', series: 'OS01', partsConsumption: 'Al iniciar reparación' });
+  const spare = (await action({ type: 'saveProduct', product: productInput({ code: 'HTTP-WORKSHOP-PART', name: 'Repuesto de aceptación', price: 30, cost: 7, stock: 3 }) })).state.products.find(item => item.code === 'HTTP-WORKSHOP-PART');
   const equipment = (await moduleAction('equipment', 'save', { type: 'Computadora', identifier: 'HTTP-SER', brand: 'Prueba', model: 'Local', clientName: 'Cliente de aceptación', document: '12345678' })).record;
-  const order = (await moduleAction('workshop', 'save', { equipmentId: equipment.id, clientName: 'Cliente de aceptación', promisedAt: today(1), problem: 'Diagnóstico de aceptación', laborCost: 50, partsCost: 0, paid: 0, inventoryParts: [] })).record;
+  const order = (await moduleAction('workshop', 'save', { equipmentId: equipment.id, clientName: 'Cliente de aceptación', promisedAt: today(1), problem: 'Diagnóstico de aceptación', laborCost: 50, partsCost: 0, paid: 0, inventoryParts: [{ productId: spare.id, quantity: 2 }] })).record;
+  assert.equal(order.data.total, 110);
+  assert.equal(order.data.partsConsumedAt, undefined);
+  assert.equal((await state()).products.find(item => item.id === spare.id).stock, 3);
   for (const status of ['diagnosis', 'approval', 'approved', 'repair', 'ready']) await moduleAction('workshop', 'transition', {}, order.id, { status });
+  const repaired = await state();
+  const repairedOrder = repaired.records.find(item => item.id === order.id && item.module === 'workshop');
+  assert.equal(repaired.products.find(item => item.id === spare.id).stock, 1);
+  assert.equal(repairedOrder.data.inventoryPartAllocations.reduce((sum, item) => sum + item.quantity, 0), 2);
+  const beforeRejectedEdit = await state();
+  await moduleAction('workshop', 'save', { inventoryParts: [{ productId: spare.id, quantity: 1 }] }, order.id, {}, 409);
+  assert.deepEqual(await state(), beforeRejectedEdit);
   await moduleAction('workshop', 'transition', {}, order.id, { status: 'delivered' }, 409);
-  const payment = (await moduleAction('workshop', 'collectWorkshopPayment', { method: 'Transferencia' }, order.id, { amount: 50 })).record;
+  const payment = (await moduleAction('workshop', 'collectWorkshopPayment', { method: 'Transferencia' }, order.id, { amount: 110 })).record;
   const delivered = await moduleAction('workshop', 'transition', {}, order.id, { status: 'delivered' });
   const receipt = delivered.state.sales.find(item => item.id === delivered.record.data.documentSaleId);
-  assert.equal(receipt.total, 50);
-  assert.equal(receipt.paid, 50);
+  assert.equal(receipt.total, 110);
+  assert.equal(receipt.paid, 110);
   assert.equal(receipt.payments[0].cashRecordId, payment.data.payments[0].cashRecordId);
   const dashboard = (await admin.request(`/api/cash-dashboard?from=${today()}&to=${today()}`)).body;
   const movement = dashboard.records.find(item => item.id === receipt.payments[0].cashRecordId);
   assert.equal(movement.data.originLabel, `Taller ${delivered.record.data.number} · ${receipt.number}`);
+  const cancelled = await moduleAction('workshop', 'cancel', {}, order.id, { reason: 'Prueba de devolución parcial', data: { returnedParts: [{ productId: spare.id, quantity: 1 }] } });
+  assert.equal(cancelled.record.status, 'cancelled');
+  assert.equal(cancelled.state.sales.find(item => item.id === receipt.id).status, 'cancelled');
+  assert.equal(cancelled.state.products.find(item => item.id === spare.id).stock, 2);
+  await moduleAction('workshop', 'cancel', {}, order.id, { reason: 'Segundo intento', data: { returnedParts: [{ productId: spare.id, quantity: 1 }] } }, 409);
+  assert.equal((await state()).products.find(item => item.id === spare.id).stock, 2);
 });
 
 test('HTTP collaborator permissions, warehouse scope and action limits cannot be overridden by payload', async () => {

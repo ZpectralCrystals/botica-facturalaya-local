@@ -1,13 +1,13 @@
 # Pruebas funcionales del clon local
 
-Actualizado: 14 de diciembre de 2026, America/Lima. Suites automáticas ejecutadas el 13/12; recorrido de compra/nota/abono y exportación UI completado el 14/12. Entorno utilizado: macOS, Node.js 26.6.0 y Next.js 16.4.6. El proyecto declara Node.js 24 o posterior; este ciclo no ejecutó el contenedor Docker ni otra versión de Node.
+Actualizado: 16 de diciembre de 2026, America/Lima. Suites automáticas y regresiones de repuestos de Taller e importación de catálogo ejecutadas el 16/12; recorridos de compra/nota/abono y exportación UI completados el 14/12. Entorno utilizado: macOS, Node.js 26.6.0 y Next.js 16.4.6. El proyecto declara Node.js 24 o posterior; este ciclo no ejecutó el contenedor Docker ni otra versión de Node.
 
 ## Ejecutar la verificación
 
 Desde la carpeta del proyecto:
 
 ```bash
-cd "/Users/gg/Documents/ChatGPT/boticaa"
+cd "/path/to/botica-facturalaya-local"
 npm test
 npm run check
 npm run test:http
@@ -15,7 +15,7 @@ npm run test:http
 
 - `npm test`: 34 escenarios de dominio y seguridad en archivos SQLite temporales.
 - `npm run check`: ESLint, tipos TypeScript y build de producción.
-- `npm run test:http`: 9 recorridos contra la API HTTP del build. Requiere haber ejecutado `npm run build` o `npm run check` después de modificar la aplicación.
+- `npm run test:http`: 10 recorridos contra la API HTTP del build. Requiere haber ejecutado `npm run build` o `npm run check` después de modificar la aplicación.
 
 La suite HTTP copia `.next/standalone`, `.next/static` y `public` a un directorio temporal; arranca ese paquete con `node server.js`, en `127.0.0.1` y un puerto libre. Crea su propio SQLite con `BOTICA_DB_PATH`, no acepta una URL de destino y no usa el servidor habitual del puerto 3000. No copia archivos `.env*` ni `.data`, ni hereda tokens de proveedores. Crea contraseñas aleatorias desechables, y al finalizar detiene el proceso y elimina su directorio temporal. Ningún caso consulta proveedores externos.
 
@@ -27,11 +27,12 @@ El conjunto utiliza un circuito secuencial: los casos comparten únicamente esa 
 |---|---|
 | Acceso | Base inicialmente vacía, creación única de administrador, cookie HttpOnly/SameSite, inicio fallido/correcto, cierre de sesión y rechazo anónimo. |
 | Solicitudes e inventario | Rechazo de origen ajeno y `Sec-Fetch-Site: cross-site`, ausencia de cambios tras rechazo, alta de producto e historial de inventario accesible. |
+| Importación de catálogo | Un lote con primera fila válida y una fila duplicada falla completo sin cambiar catálogo ni auditoría; un lote válido crea dos productos y dos entradas de historial. |
 | Compras y CxP | Compra por S/50, ingreso de 10 unidades, pago inicial S/2, saldo S/48, rechazo de S/48,01 sin cambiar datos ni auditoría, pago exacto y saldo cero. |
 | Ventas y CxC | Venta de dos unidades por S/23,60, stock 10→8, pago inicial S/5, abono S/18,60, enlaces a Caja, rechazo de pago adicional, anulación y stock 8→10; segunda anulación rechazada. |
 | Restaurante | Preparación→listo→entregado→cobro, comprobante enlazado y anulación que restaura stock. |
 | Hotel | Habitación y estadía, check-in, rechazo de check-out con deuda, abono, recibo enlazado y habitación en limpieza. |
-| Taller | Configuración, equipo, diagnóstico→aprobación→reparación→listo, rechazo de entrega con deuda, cobro y recibo de entrega enlazado. |
+| Taller | Configuración, equipo, diagnóstico→aprobación→reparación, consumo diferido de repuestos, bloqueo de cambios después del consumo, deuda, cobro, entrega, anulación y devolución parcial de repuestos inspeccionados. Stock y recibo enlazado. |
 | Colaborador | Ventas en solo lectura, costos ocultos, historial de inventario no expuesto en el estado, almacén ajeno rechazado, bloqueo de altas/ventas/exportación/usuarios y rechazo de rol falso enviado en el formulario. |
 | Respaldo | Exportación sin hashes ni contraseña de prueba, vista previa, modificación posterior, restauración del catálogo y ventas, cuenta y sesión conservadas; exportación anónima rechazada. |
 
@@ -96,8 +97,8 @@ La suite HTTP no conduce un navegador. El recorrido UI descrito fue una comproba
 
 - Variantes de compras: importación UBL/Excel, lotes, notas por otros motivos, notas sin enlace y moneda/tasa distinta de la compra. Los casos PEN con devolución y dos cierres USD indicados abajo ya están comprobados.
 - Restaurante: variantes de combos, Delivery, PIN, abonos y documentos impresos; mesa, cocina, cobro y reverso básicos verificados abajo.
-- Hotel con reservas, cargos, cancelaciones, salida tardía y distintas tarifas.
-- Taller con repuestos, garantías, citas, PIN y seguimiento público.
+- Hotel con cancelaciones, salida tardía y distintas tarifas; navegación/búsqueda de movimientos desde Caja por comprobante aún pendiente en UI.
+- Taller: consumo/retorno de repuesto, saldo, recibo y reverso tienen una regresión HTTP desechable; siguen pendientes el recorrido UI, lotes FEFO en devolución, garantías, citas, PIN y seguimiento público.
 - Importaciones, adjuntos, exportaciones, impresión, reportes con filtros y tamaños móviles.
 - Aceptación de cada rol, sucursal y almacén en las pantallas correspondientes.
 - Cotejo visual y de reglas contra evidencia autorizada del sistema fuente. SUNAT/SIRE, WhatsApp y bancos/billeteras externas quedan [solo mapeados](MAPA-INTEGRACIONES-EXCLUIDAS.md), excluidos del cierre local por instrucción del usuario.
@@ -195,7 +196,7 @@ flowchart LR
 
 La suite HTTP ampliada reveló que los abonos originados en Hotel/Taller creaban movimientos de Caja sin `warehouseId`, aunque la estadía/orden pertenece al almacén activo. La API de Caja tampoco exponía el almacén del propio movimiento si faltaba en el registro de origen. Ahora cada abono resuelve y conserva el almacén de la operación; Caja informa el contexto disponible del origen o del movimiento.
 
-La suite aislada primero falló con `undefined !== '1'` en la comprobación de almacén. Tras compilar el cambio, `npm run check` aprobó lint, TypeScript y build; `npm run test:http` aprobó 9/9. El caso de Hotel comprueba tres pagos S/20 + S/40 + S/60, total/cobro S/120, número de boleta en cada origen de Caja, disponibilidad del vínculo, almacén `1` y stock de servicio sin consumo. Taller también comprueba que su abono enlaza el número del comprobante. Todo corre en SQLite desechable.
+La suite aislada primero falló con `undefined !== '1'` en la comprobación de almacén. Tras compilar el cambio, `npm run check` aprobó lint, TypeScript y build; el recorrido Hotel/Taller pasó junto con los otros casos. La suite HTTP vigente pasó 10/10 el 16/12. Hotel comprueba tres pagos S/20 + S/40 + S/60, total/cobro S/120, número de boleta en cada origen de Caja, disponibilidad del vínculo, almacén `1` y stock de servicio sin consumo. Taller comprueba que su abono enlaza el número del comprobante. Todo corre en SQLite desechable.
 
 ```mermaid
 flowchart LR
@@ -203,6 +204,36 @@ flowchart LR
   B --> C[Guardar movimiento de Caja con almacén]
   C --> D[Construir origen con referencia del comprobante]
   D --> E[Consulta consolidada por período]
+```
+
+### Taller: consumo diferido y devolución parcial — 16 de diciembre
+
+Se amplió el recorrido HTTP aislado de Taller para cubrir un repuesto real de inventario. El servidor desechable comenzó con tres unidades de un producto a S/30 y costo S/7; el presupuesto registró dos unidades más S/50 de mano de obra, total S/110. La configuración fijó consumo «Al iniciar reparación»: stock permaneció en 3 al recibir/aprobar y bajó a 1 al entrar a reparación, con asignaciones de costo/lote conservadas. Intentar cambiar la cantidad después del consumo devolvió 409 y dejó el estado íntegro. Sin pago, la entrega fue rechazada. El cobro total creó un recibo local enlazado; al anular, se devolvió e inspeccionó una unidad y el stock quedó en 2. Una segunda anulación fue rechazada sin volver a reponer stock.
+
+Acciones cubiertas por HTTP/API en SQLite temporal; esta verificación no recorrió los formularios de Taller con navegador. `npm test` pasó 34/34; `npm run check` pasó lint, TypeScript y build; `npm run test:http` pasó 10/10 con este caso extendido y la regresión de importación atómica.
+
+```mermaid
+flowchart LR
+  A[Stock 3] --> B[Orden: 2 repuestos + S/50 mano de obra]
+  B --> C[Diagnóstico y aprobación: stock 3]
+  C --> D[Iniciar reparación: stock 1 y asignación guardada]
+  D --> E{¿Cambiar repuestos?}
+  E -->|Sí| F[409, sin mutación]
+  E -->|No| G[Pago S/110 y recibo local]
+  G --> H[Anular; revisar devolución física de 1]
+  H --> I[Stock 2; segunda anulación rechazada]
+```
+
+### Catálogo: importación atómica por HTTP — 16 de diciembre
+
+Se intentó importar dos filas: la primera era nueva y la segunda repetía el código `HTTP-001`. El servidor devolvió 409 y la comparación de estado y auditoría confirmó que tampoco quedó guardada la primera fila. Un segundo lote válido creó dos productos con stock inicial cero y dos entradas de historial. Es una verificación de transacción del endpoint de acciones; no cubre lectura de archivos CSV/XLSX, vista previa, asignación de categorías ni interacción del formulario UI.
+
+```mermaid
+flowchart LR
+  A[Lote: fila nueva + código duplicado] --> B{Validación del servidor}
+  B -->|Inválido| C[409 y rollback de catálogo/auditoría]
+  C --> D[Lote válido de 2 productos]
+  D --> E[2 productos y 2 entradas de historial]
 ```
 
 ### Hotel: reserva, servicio, abonos y salida

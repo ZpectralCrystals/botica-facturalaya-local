@@ -19,19 +19,19 @@ La tarea `Avanzar clon Facturalaya` mantiene una sola programación cada 5 horas
 | Compra/nota/abono | Compra S/40, recepción, nota vinculada S/20, pagos S/10 + S/10, saldo cero, stock 2→4→3, Caja enlazada y salida Kardex. Excel descargado y leído. [Evidencia](PRUEBAS-FUNCIONALES.md#compra-pen-devolución-y-saldo--14-de-diciembre). |
 | Preparación repetible de UI | `npm run acceptance:ui` crea paquete, base, cuenta aleatoria, producto, proveedor y dos compras USD desechables. No acepta destino externo. |
 | Limpieza del entorno UI | Corregida interrupción por señales de npm/terminal. `Ctrl+C` comprobado: salida 0, puerto cerrado y carpeta temporal eliminada. |
-| Suites automáticas | Última ejecución del 13/12: 34/34 backend, 9/9 HTTP y `npm run check` aprobado. Selector validado con nuevo build y UI el 14/12. Script de aceptación pasó lint. |
+| Suites automáticas | `npm test` 34/34; `npm run check` aprobado; `npm run test:http` 10/10 el 16/12. La regresión HTTP cubre importación atómica y en Taller consumo diferido, bloqueo de edición, pago/recibo, devolución parcial y anulación idempotente. |
 
 ## Último avance y siguiente paso
 
-El 16/12 se corrigió la pérdida de `warehouseId` en abonos de Hotel/Taller y se añadió la referencia del comprobante local al origen de Caja. Antes, la API y búsqueda no podían resolver bien el almacén al faltar el dato en movimiento/origen. `npm run check` aprobado; `npm run test:http` 9/9, incluido flujo Hotel con tres pagos, origen/almacén y stock de servicios, y Taller con comprobante. Evidencia y diagrama en [Pruebas funcionales](PRUEBAS-FUNCIONALES.md#brecha-de-almacén-en-abonos-de-hotel-y-taller--16-de-diciembre).
+El 16/12 se corrigió la pérdida de `warehouseId` en abonos de Hotel/Taller y se añadió la referencia del comprobante local al origen de Caja. Antes, la API y búsqueda no podían resolver bien el almacén al faltar el dato en movimiento/origen. `npm test` 34/34, `npm run check` aprobado y `npm run test:http` 10/10. La prueba HTTP de Taller ahora crea una orden con dos repuestos, conserva stock hasta iniciar reparación, impide modificar cantidades después del consumo, exige saldo total, crea recibo y permite devolver solo una unidad inspeccionada al anular; segundo intento no duplica stock. También se verificó que la importación de catálogo rechace un lote completo ante una fila duplicada sin cambios parciales. Evidencia y diagramas en [Pruebas funcionales](PRUEBAS-FUNCIONALES.md#taller-consumo-diferido-y-devolución-parcial--16-de-diciembre).
 
-Siguiente: completar variantes UI de Taller, impresión y pruebas de Caja de Hotel por interfaz. La auditoría global sigue abierta.
+La prueba de Caja de Hotel por interfaz sigue pendiente: en esta ejecución el acceso de navegador devolvió `Local browser access is unavailable for this chat`, así que no se afirmó ese recorrido. Siguiente aceptación visual: abrir Caja en la instancia temporal y buscar/seguir los movimientos por `B001-00000001`; luego continuar Taller, impresión y variantes. Entre tanto se puede seguir cerrando brechas API desechables. La auditoría global sigue abierta.
 
 Restaurante básico ya completado por UI: configuración, mesa, pedido, etapas por plato, entrega, cobro S/59, comprobante, anulación, Caja +59/-59 y stock 2→1→2. Corregidos número diario del aviso, desborde de botones y enlace al comprobante. `npm run check` aprobado el 14/12. Impresión sigue pendiente por límite observado al inspeccionar el diálogo del navegador interno; no marcarla como aceptada.
 
 Hotel básico también completado por UI: habitación, reserva S/100 con adelanto S/20, check-in, rechazo de salida con deuda, alta y cargo de servicio S/20, abonos S/40 y S/60, check-out, boleta S/120 con pagos originales, limpieza y liberación. [Evidencias y diagramas](PRUEBAS-FUNCIONALES.md#restaurante-y-hotel--aceptación-ui-del-14-de-diciembre).
 
-**Punto pendiente exacto:** Caja mostraba cuatro ingresos S/179 (Restaurante S/59 + Hotel S/120), pero buscar `B001-00000001` no encontró movimientos. Revisar búsqueda y vínculo por origen de estadía; no confundir ausencia de coincidencia de búsqueda con falta de pago. La base de aceptación ya expiró y se confirmó eliminada el 15/12. No rehacer todas las altas: preparar una estadía pagada por API en una base nueva y documentar esa preparación, luego verificar solo búsqueda/enlaces por UI, conteos de Caja y stock de servicios.
+**Punto pendiente exacto:** Caja mostraba cuatro ingresos S/179 (Restaurante S/59 + Hotel S/120), pero buscar `B001-00000001` no encontró movimientos. La API ahora conserva almacén y expone referencia/origen en cada abono; regresión HTTP aprobada. Falta verificar búsqueda, conteo y enlace desde la interfaz. El acceso de navegador no estuvo disponible en la ejecución del 16/12. Preparar una estadía pagada por API en una base nueva y comprobar solo Caja UI, sin repetir altas anteriores ni confundir búsqueda con falta de pago.
 
 Después continuar Taller desde controles visibles:
 
@@ -66,7 +66,7 @@ Compras todavía requiere variantes de nota sin enlace, otros motivos, otra tasa
 ## Cómo continuar sin contaminar datos
 
 ```bash
-cd "/Users/gg/Documents/ChatGPT/boticaa"
+cd "/path/to/botica-facturalaya-local"
 npm run build          # Solo si cambió la aplicación desde el build disponible
 npm run acceptance:ui  # URL y credencial efímeras en la salida
 ```
