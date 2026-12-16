@@ -1,0 +1,4 @@
+.sales-picker-quantity { flex-wrap: wrap; gap: 12px 18px; align-items: end; }
+.sales-picker-quantity .field { flex: 1 1 150px; max-width: 240px; }
+.sales-picker-quantity p { flex: 1 1 100%; margin: 0; }
+@media(max-width:600px) { .sales-picker-quantity .field { max-width: none; } }

@@ -1,0 +1,1 @@
+export const MAX_JSON_BACKUP_BYTES = 25_000_000;

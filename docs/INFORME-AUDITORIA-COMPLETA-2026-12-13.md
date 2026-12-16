@@ -1,0 +1,236 @@
+# Informe completo de auditoría — FacturalaYa local
+
+**Fecha inicial:** 13 de diciembre de 2026. **Actualizado:** 16 de diciembre de 2026 (America/Lima).
+**Alcance:** revisión del clon local, su código, pruebas, módulos, ejecución e integraciones. No se usaron credenciales ni se escribieron datos en la cuenta remota de FacturalaYa. Las operaciones de prueba se realizaron en bases desechables; no se enviaron mutaciones a la instalación habitual.
+
+**Cambio de alcance autorizado:** SUNAT/SIRE, WhatsApp y bancos/billeteras externas quedan solo documentados, sin implementarlos ni activarlos y sin solicitar credenciales. No bloquean el cierre local. El [mapa de integraciones excluidas](MAPA-INTEGRACIONES-EXCLUIDAS.md) identifica código, datos y conexiones futuras. La tarea de cada 5 horas ya conserva esta instrucción.
+
+## Dictamen
+
+La copia **funciona como sistema local**: compila, levanta, conserva datos en SQLite y la última ejecución automatizada aprobó 34 escenarios backend más 9 recorridos HTTP contra un paquete de producción aislado. Se completaron recorridos UI de producto→venta→cobranza→anulación→stock, abonos USD, compra PEN→recepción→devolución parcial→abono→Caja/Kardex, Restaurante básico con cobro/reverso y Hotel básico con servicio/abonos/salida/limpieza. Tiene 58 módulos definidos en el catálogo de navegación, más pantallas centrales y 28 handlers API.
+
+**No se puede certificar que sea 1:1 ni que todos los recorridos completos estén aceptados.** Las suites automatizadas ejercitan dominio y API; todavía no existe suite de navegador/E2E. Los recorridos UI verificados no cubren todas las pantallas. Tampoco se cotejaron visualmente los 58 módulos y sus estados con la fuente en este ciclo. En el cotejo disponible de Taller, la referencia presenta configuración de serie en un modal central y la copia usa un aviso en el tablero: el requisito coincide, la presentación difiere.
+
+La copia tampoco es un emisor fiscal: comprobantes, guías, resúmenes y vistas SIRE son locales. SUNAT/SIRE, WhatsApp/Meta, bancos y avisos externos de billeteras están excluidos por instrucción del usuario. Push e IA tampoco están conectados; las alternativas manuales siguen disponibles.
+
+## Evidencia de esta revisión
+
+| Comprobación | Resultado | Qué demuestra |
+|---|---|---|
+| `npm test` | 34 aprobados, 0 fallidos; ejecución del 13/12 | Incluye ventas por sucursal, aislamiento de resúmenes, sobrepago PEN, límites de auditoría y cierre USD tras abonos parciales. Reglas backend en bases temporales. |
+| `npm run check` | Aprobado | ESLint, TypeScript y build de producción completaron. Build usa Next.js 16.4.6. |
+| `npm run test:http` | 9 aprobados, 0 fallidos | Paquete standalone arrancado fuera del proyecto; acceso, compras, ventas, restaurante, hotel, taller, permisos y respaldo a través de HTTP. SQLite desechable. |
+| Recorrido UI aislado | Alta de producto, venta, cobranza, auditoría, anulación y stock final correctos | Venta S/23,60, pago inicial S/5, abono S/18,60, saldo cero, documento anulado y stock final 10. No es aceptación completa de UI. |
+| Abonos USD por UI, 13/12 | Dos compras de USD 10 saldadas, T.C. 3,7 | Una aceptó USD 8,75 después de USD 1,25 iniciales; otra aceptó USD 0,01 después de USD 1,25 + 8,74. Ambas quedaron con USD 10 pagados y saldo PEN cero. Preparación inicial por API en base temporal. |
+| Compra y nota por UI, 14/12 | Registro, recepción, devolución parcial y abono correctos | Compra S/40, pago inicial S/10, nota vinculada de S/20, abono S/10, saldo cero. Stock 2→4→3; dos egresos de Caja suman S/20. Proveedor/producto preparados por API; compra, nota y abono operados en UI. |
+| Caja Hotel/Taller, 16/12 | Almacén y comprobante de origen preservados en movimientos de abono | Suite HTTP falló primero con `undefined !== '1'`; corregido almacén del movimiento y la respuesta consolidada. `npm run check` aprobado y suite HTTP 9/9. Hotel prueba tres pagos S/120, referencia de boleta, almacén y servicio sin consumo. Taller comprueba enlace al comprobante. Recorrido UI de Caja pendiente. |
+| Restaurante UI, 14/12 | Configuración, mesa, cocina, entrega, cobro y anulación correctos | Pedido S/59; aviso/listado con número diario #1; comprobante accesible; Caja +59/-59 y stock 2→1→2. Impresión y variantes pendientes. |
+| Hotel UI, 14/12 | Reserva, check-in, deuda bloquea salida, servicio, abonos, check-out y limpieza correctos | Hospedaje S/100 + servicio S/20, pagos S/20+40+60, boleta S/120 con pagos originales, saldo cero y habitación liberada. Navegación/búsqueda de movimientos de Caja por comprobante pendiente. |
+| Excel del Kardex, 14/12 | Descargado y leído; encabezados + una salida | Cantidad 1, saldo 3, costo de salida S/28,50 y referencia FC01-UI-DEV coinciden con la pantalla. |
+| 50 entradas literales del catálogo, primera pasada | 50 respondieron HTTP 200 | El conteo inicial por búsqueda de texto omitió 8 módulos creados mediante `.map()`. Se corrigió el inventario leyendo la exportación `MODULES`. |
+| 50 rutas del catálogo en navegador local, primera pasada | 50 navegadas; AX no mostró `Build Error`, `Module not found` ni `Application error` | Smoke de renderizado en sesión local; no verifica cada formulario ni mutación. |
+| 8 rutas generadas de Reportes/Contabilidad, segunda pasada | 8 HTTP 200; sus 8 títulos presentes en navegador, sin error de carga | Completa la carga de las 58 rutas de `MODULES`. No verifica resultados con datos, filtros, exportaciones ni paridad visual. |
+| 13 pantallas centrales en navegador local | 13 navegadas; AX no mostró errores de carga equivalentes | Incluyó dashboard, POS, clientes, inventario, documentos, CxC, reportes y configuración. No es E2E. |
+| `GET /health` | HTTP 200, `{"status":"ok"}` | Servidor local responde. |
+| `GET /` | HTTP 307 a `/sys/dashboard` | Entrada redirige al panel. |
+| `GET /sys/taller` | HTTP 200 | Ruta local compila y responde. |
+| `GET /api/session` desde consola | HTTP 200, `user: null` | Llamada anónima sin cookie; no representa el navegador. En la pestaña local la sesión sí mostraba un administrador. |
+| Dashboard local | Sin comprobantes en el período seleccionado | No se consultó el histórico de otros períodos. |
+| POS Divisas local | Operación desactivada por falta de productos de divisa configurados | Requiere catálogo/mapeo local antes de aceptar cambios. No se creó configuración de prueba en la base activa. |
+| Taller local | Cero órdenes; recepción desactivada hasta fijar serie/correlativo | Requiere completar configuración de Taller antes de aceptar equipos. |
+| Error histórico `Can't resolve './modules'` | No reproducido; build actual aprobado | El código actual no presenta ese error durante compilación. |
+| Puerto local | Se reinició `npm run dev` por pedido del usuario el 15/12; health/login/API sesión HTTP 200 | La ejecución depende del proceso local; el trabajo programado no garantiza disponibilidad permanente. |
+
+La revisión visual de Taller usó la captura archivada en [docs/research/facturalaya/modules/taller.jpg](research/facturalaya/modules/taller.jpg) y la pantalla local. Fue una comparación puntual, no un cotejo de píxeles a igual viewport de todos los módulos.
+
+## Inventario de módulos
+
+La exportación `MODULES` de `src/lib/module-config.ts` contiene 58 módulos: 50 entradas literales y 8 creadas con `.map()` para Reportes y Contabilidad. El conteo anterior de 50 era incompleto. Las rutas base de POS, inventario, clientes y dashboard también existen fuera de ese catálogo. Los grupos cubiertos son:
+
+| Grupo | Módulos definidos | Estado resumido |
+|---|---:|---|
+| Administración | 10 | Configuración, usuarios, sucursales, almacenes, bancos, formas de pago, diseños locales, lista de celulares Yape y consulta interna. Sin sincronización bancaria ni avisos bancarios externos. |
+| CRM con IA | 5 | Prospectos, campañas en borrador, equipo y pantallas de WhatsApp/push. Sin envío, recepción, IA ni conexión Meta. |
+| Caja y Divisas | 3 | Caja local, compra/venta de moneda y reporte. La operación de Divisas requiere productos configurados; tasa USD externa es opcional y EUR manual. |
+| Restaurante | 8 | POS, mesas, pedidos, carta, configuración, reportes y personalización. Importación por IA no conectada; operación depende de catálogo y configuración del negocio. |
+| Hotel | 6 | Recepción, habitaciones, tipos, plano, configuración y reportes. Los cobros son locales; no existe conexión externa de reservas/pagos. |
+| Taller | 5 | Tablero, citas, equipos, configuración y reportes. En esta base faltan serie y número inicial para recibir órdenes. |
+| Operación e inventario | 8 | Compras, proveedores, CxP, guías, resúmenes, inventario permanente y catálogo web, además de lista de guías. XML UBL se puede leer localmente; no se valida con SUNAT. |
+| Reportes | 4 | Top clientes, vendedores, productos y consolidado de productos. Cálculo local; requiere aceptación con registros de prueba. |
+| Contabilidad | 4 | Libros locales de ventas/compras y reportes detallados. No sustituye archivos fiscales validados. |
+| SIRE | 2 | Vistas de ventas y compras locales; sin propuesta oficial, extracción ni presentación SIRE. |
+| Notas | 2 | Nota de crédito y débito local, vinculables a documentos locales donde aplica. No se emiten ni autorizan fiscalmente. |
+| Ventas diarias | 1 | Borrador/simulación local; no distribuye productos ni crea comprobantes. |
+
+El detalle por ruta, proceso y límite está en [docs/FLUJOS-MODULOS.md](FLUJOS-MODULOS.md). La arquitectura y API están en [docs/ARQUITECTURA.md](ARQUITECTURA.md).
+
+### Recorridos backend cubiertos por la suite actual
+
+- Venta, redondeo en céntimos, stock, kardex, lotes FEFO, reverso y aislamiento por almacén.
+- Traslado y transformación de inventario; cotización convertida una vez a comprobante.
+- Pagos, saldos, caja, turnos y fecha de negocio Lima.
+- Compras, costo promedio, CxP y notas de proveedor.
+- POS Divisas: compra/venta, reservas, vuelto, caja y saldo insuficiente.
+- Restaurante: anulación coordinada de pedido pagado, stock, caja y combos.
+- Hotel: liquidación antes del check-out y recibo local enlazado.
+- Taller: aprobación, pagos, recibo de entrega e historial de reasignación técnica.
+- Borradores diarios, CRM→cliente, guías locales, autenticación, bloqueo, permisos y respaldo/restauración.
+
+Esos escenarios prueban backend. La suite HTTP añade validación de rutas reales, cookies, permisos y respuestas del build. **No prueban cada botón, formulario, permiso visual, tamaño móvil, impresión ni navegación de las 58 pantallas.** No hay comando E2E de navegador en `package.json`. La [guía de pruebas funcionales](PRUEBAS-FUNCIONALES.md) conserva comandos, cobertura, límites y evidencia del recorrido UI.
+
+### Correcciones comprobadas durante el seguimiento
+
+| Falla reproducida | Corrección | Evidencia |
+|---|---|---|
+| Ventas en sucursales creadas fallaban con `IGV: valor inválido.` | `createSale` convierte la tasa guardada por el selector de sucursal a número antes de validarla. | Se ejecutó venta en cada tasa configurada, 18 y 10,5, con total/base/impuesto y Caja correctos. Cambiar luego la tasa de sucursal no altera el comprobante guardado. No se cambió la regla tributaria ni sus opciones. |
+| `readState` devolvía borradores de resúmenes de otras sucursales y almacenes; el filtro de permisos de Reportes los conservaba | Se añadió `summaries` a los filtros de sucursal y almacén del servidor. | La regresión falló recibiendo 3 borradores donde correspondía 1. Ahora cada contexto y colaborador recibe solo el suyo. Registros antiguos sin `warehouseId` se atribuyen al almacén principal de su sucursal. |
+| Abono a proveedor en PEN aceptaba un céntimo de exceso y dejaba distintos importes documentales y de Caja | Se limita la tolerancia de conversión a compras USD y se rechaza pagar un saldo cero. | El exceso en soles devuelve error sin cambiar saldos, Caja ni auditoría; el pago exacto concilia. Verificado en dominio y HTTP. |
+| CxC e historiales de compras/inventario respondían 500 | Las tres consultas de auditoría ahora incluyen `LIMIT ?` cuando reciben un límite. | Se reprodujo `column index out of range`; pasan filtros por almacén, límites 0/1, exportación completa, endpoints HTTP y auditoría visible en UI. |
+| Build correcto, paquete standalone incapaz de arrancar | Se apartó una copia local anidada de dependencias que contaminaba las trazas y se reconstruyó la caché de producción. | La traza pasó de 1.122 rutas `node_modules/node_modules` a cero. El paquete arrancó en un directorio temporal independiente y completó la suite HTTP. No se cambió Next ni se parcheó el paquete. |
+| Formulario USD mostraba saldo 8,75 pero limitaba el abono a 8,74; podía dejar un residuo no abonable | El máximo usa el mismo redondeo y tolerancia USD preexistente del servidor. PEN mantiene límite exacto. | Regresión inicial `8.74 !== 8.75`; ahora pasan dos caminos de liquidación, rechazo de 8,76 y conciliación de Caja. UI comprobó pago total y residuo de USD 0,01. |
+| Seleccionar proveedor lo eliminaba de las opciones y el navegador impedía guardar la compra | Se conserva la opción seleccionada aunque el texto de búsqueda incluya el separador de su etiqueta. | Se reprodujo «Selecciona un elemento de la lista». Tras corregir, selección por lista y por RUC permitieron guardar compra y nota, recibir, devolver y saldar desde UI. |
+
+Los cambios están en [store.ts](../src/lib/server/store.ts), [modules.ts](../src/lib/server/modules.ts), [domain.ts](../src/lib/domain.ts) y [business.tsx](../src/components/sites/facturalaya/business.tsx); las regresiones en [backend.test.ts](../tests/backend.test.ts) y [http.test.mjs](../tests/http.test.mjs). Últimos resultados automáticos: 34/34 backend, 9/9 HTTP y `npm run check` aprobado el 13/12. Después de corregir selector, acciones de Restaurante y contexto de almacén en Caja se repitió `check`, aprobado el 16/12; el nuevo script pasó lint y se ejecutó ese día. Restaurante usa número diario en el aviso, botones con salto de fila y enlace al comprobante; correcciones verificadas en UI. La suite HTTP se ejecutó de nuevo el 16/12 y aprobó 9/9. Los nuevos recorridos constan en [Pruebas funcionales](PRUEBAS-FUNCIONALES.md#restaurante-y-hotel--aceptación-ui-del-14-de-diciembre). No se repitieron suites sin cambios de dominio. Todas las operaciones de prueba usaron SQLite temporal; no se crearon ventas ni configuraciones ficticias en la base activa.
+
+## Flujos principales
+
+### Arquitectura local
+
+```mermaid
+flowchart LR
+  U[Usuario] --> UI[Next.js: pantallas locales]
+  UI --> API[API local]
+  API --> AUTH[Sesión, rol, módulo, sucursal y almacén]
+  AUTH --> VAL[Validación de dominio]
+  VAL --> TX[Transacción SQLite]
+  TX --> DATA[Ventas, stock, caja y registros]
+  TX --> EVT[Evento de invalidación]
+  EVT --> SSE[SSE /api/live]
+  SSE --> UI
+  UI -->|vuelve a pedir estado permitido| API
+```
+
+SSE actualiza pantallas/procesos que comparten el mismo archivo SQLite. No replica dos archivos de base ni instala varias sedes en diferentes hosts.
+
+### Venta y reverso
+
+```mermaid
+flowchart TD
+  A[Elegir cliente, productos y medio] --> B[Validar permiso, sucursal, almacén, serie, stock e impuestos locales]
+  B --> C{¿Datos válidos?}
+  C -- No --> D[Rechazar sin mutar datos]
+  C -- Sí --> E[Transacción única]
+  E --> F[Crear comprobante local]
+  E --> G[Descontar lotes/stock y escribir kardex]
+  E --> H[Registrar pagos y Caja]
+  E --> I[Crear saldo CxC si corresponde]
+  F --> J[Recibo imprimible local]
+  J --> K{¿Anular localmente?}
+  K -- Sí --> L[Revertir cobros, stock y saldo una vez]
+  K -- No --> M[Conservar historial local]
+  J -. sin conexión fiscal .-> N[SUNAT / CDR no conectado]
+```
+
+### Compras, restaurante, hotel y taller
+
+```mermaid
+flowchart LR
+  P[Compra recibida] -->|entrada| INV[Inventario / costo / kardex]
+  P -->|saldo| CXP[Cuentas por pagar]
+  P -->|pago| CASH[Caja Chica]
+  R[Pedido restaurante] -->|consumo| INV
+  R -->|cobro| SALE[Venta local]
+  SALE --> CASH
+  H[Estadía hotel] -->|abonos| CASH
+  H -->|check-out con saldo cero| REC[Recibo local]
+  W[Orden taller] -->|repuesto| INV
+  W -->|abonos| CASH
+  W -->|entrega validada| REC
+```
+
+El sistema ejecuta reglas locales dentro de una instalación. No produce comprobantes fiscales autorizados ni pagos bancarios conciliados. Esas conexiones quedan fuera del cierre actual; las reglas contables especiales siguen documentadas como límites.
+
+## Integraciones externas
+
+Las filas excluidas son un mapa para un proyecto futuro, no tareas que deban activarse en esta continuación. Detalle y diagramas: [MAPA-INTEGRACIONES-EXCLUIDAS.md](MAPA-INTEGRACIONES-EXCLUIDAS.md).
+
+| Integración | Estado en código | Alcance actual / requisitos futuros |
+|---|---|---|
+| SUNAT: emisión, autorización, XML firmado, CDR, anulación y guía fiscal | No conectada; excluida | Mapeada. Una conexión futura requeriría proveedor, ambiente, series/impuestos y validación. No se solicitan accesos ahora. |
+| SIRE ventas/compras | No conectado; excluido | Mapeado. Las pantallas actuales son reportes locales; propuestas y presentación oficial quedan fuera del cierre. |
+| APIS.NET.PE: tipo de cambio USD | Integración opcional ya implementada por fecha | Verificar disponibilidad y política del negocio. Manual permanece disponible; EUR no consulta proveedor. No es API directa de SUNAT. |
+| APIS.NET.PE: consulta de RUC de proveedor | Ruta opcional implementada; requiere `APIS_NET_PE_RUC_TOKEN` privado | Configurar token fuera del código y validar uso/retención con el negocio. Solo se consulta al pulsar; el servicio no reemplaza SUNAT. |
+| WhatsApp Business / Meta | No conectado; excluido | Mapeado. Campañas en borrador y enlaces manuales existentes permanecen; no se añade envío/recepción automática. |
+| Avisos push | No conectado | Elegir proveedor y credenciales del servidor; definir destinatarios, consentimiento y opt-out. |
+| Yape/Plin y bancos | Sin conexión bancaria; excluidos | Mapeados. Cobros manuales y avisos internos locales permanecen; confirmación y conciliación externas no bloquean el cierre local. |
+| IA para cartas, documentos o CRM | No conectada | Elegir proveedor/modelo, política de datos, límites, manejo de errores y revisión humana. |
+| Catálogo/carta pública y seguimiento Taller | Rutas locales disponibles | Para clientes externos, falta dominio/hosting HTTPS, configuración segura y validar qué información se expone públicamente. En `127.0.0.1` solo abre en este Mac. |
+| Sincronización entre instalaciones | No implementada | Definir modelo multi-sede. SQLite local compartido no equivale a réplica multi-host. |
+
+```mermaid
+flowchart LR
+  APP[FacturalaYa local] --> DB[(SQLite local)]
+  APP -->|opcional: fecha y consulta de RUC| API[APIS.NET.PE]
+  APP -. solo mapa, excluido .-> SUNAT[SUNAT / proveedor de facturación]
+  APP -. solo mapa, excluido .-> SIRE[SIRE]
+  APP -. solo mapa, excluido .-> META[WhatsApp / Meta]
+  APP -. solo mapa, excluido .-> BANK[Bancos y billeteras]
+  APP -. sin proveedor .-> PUSH[Push]
+  APP -. pendiente .-> AI[Proveedor IA]
+```
+
+No se deben pegar claves de SUNAT, Meta, bancos ni APIS.NET.PE en Markdown o código. `.env.local` y `.data` están ignorados por Git; el informe no contiene secretos.
+
+## Bloqueos de operación local observados
+
+1. **Taller:** configurar serie de órdenes y correlativo inicial en Taller → Configuración. Después, probar con orden ficticia en base aislada.
+2. **Divisas:** crear/vincular productos de inventario USD y EUR exigidos por el módulo. Después, validar stock inicial, costo, forma de pago y tasa.
+3. **Período consultado sin ventas:** el dashboard no mostró comprobantes para el período seleccionado; no se verificó todo el histórico. Cargar datos ficticios para aceptación solo en base separada.
+4. **Catálogo mínimo general:** preparar sucursal, almacén, productos/lotes, cliente, proveedor, series locales y medios de pago para un circuito de punta a punta.
+5. **Cotejo visual:** comparar rutas y estados representativos en desktop y móvil con capturas fuente disponibles, mismas dimensiones y mismos estados; anotar diferencias por pantalla. Actualmente no está certificado.
+6. **Aceptación contable/fiscal:** detracciones, afectaciones especiales, documentos oficiales, motivos de notas, libros/SIRE y series requieren decisión profesional y casos autorizados.
+
+## Diagnóstico técnico y riesgos
+
+- **Datos:** SQLite en `.data/botica.sqlite` por defecto; una sola instancia lógica por archivo. Para pruebas, `BOTICA_DB_PATH` separado. El usuario administra respaldo JSON local y copia de `.data`.
+- **Acceso:** cuentas propias del clon, contraseñas hasheadas y autorización de servidor. No existe credencial predeterminada; el acceso original no debe usarse aquí.
+- **Hosting:** dev escucha en `127.0.0.1:3000`; no es accesible desde otros equipos. Docker tiene servicios/volúmenes separados para desarrollo y producción.
+- **Fiscalidad:** el sistema calcula y guarda operaciones locales; no presenta declaraciones ni acredita documentos como autorizados por SUNAT.
+- **Contabilidad:** detracción/SPOT no se calcula ni retiene; afectaciones especiales listadas en los docs aún no cubren todos los tipos. No usar reportes locales como declaración.
+- **Evidencia:** el repositorio está en rama `main` sin commits y todos los archivos aparecen sin seguimiento en Git. Conviene definir respaldo/versionado antes de continuar con cambios grandes.
+- **Branding técnico:** el paquete ya se llama `botica-local`; conserva enlaces y autoría de la plantilla. Revisar metadatos y nombres de despliegue antes de distribuir; no bloquean la ejecución local.
+
+## Plan para cerrar el clon
+
+1. Ampliar la base de aceptación desechable que ya crea `npm run test:http` con los casos pendientes. La instalación habitual no se usa para pruebas ficticias.
+2. Completar impresión y variantes de Restaurante, enlaces de Caja y variantes de Hotel, taller→presupuesto→repuesto→pago→entrega; además permisos, importación, respaldo/restauración y reportes. Venta/CxC/anulación, compra/nota/abono y abonos USD ya tienen casos UI comprobados; faltan variantes. La [continuidad](CONTINUIDAD.md) fija el siguiente caso concreto.
+3. Añadir automatización E2E de navegador para los recorridos críticos y guardar evidencia de entrada/salida, sin usar datos de producción.
+4. Completar cotejo visual por módulo, móvil y estados vacíos, válidos, de error, confirmación e impresión. Corregir brechas de mayor impacto y repetir.
+5. Mantener SUNAT/SIRE, WhatsApp y bancos solo mapeados. Documentar límites de SPOT/afectaciones especiales y no inventar cálculos sin casos del negocio; avanzar lo independiente.
+6. Definir si el despliegue será un servidor local o multiusuario alojado; para multi-host se requiere diseño distinto de SQLite local, TLS, copias, monitorización y política de recuperación.
+7. Aceptar el sistema con evidencia: build verde, pruebas E2E verdes, operaciones reversibles reconciliadas y recuperación de respaldo comprobada.
+
+## Cómo levantar el sistema
+
+Las instrucciones completas están en [COMO-LEVANTAR.md](../COMO-LEVANTAR.md). Inicio normal:
+
+```bash
+cd "/Users/gg/Documents/ChatGPT/boticaa"
+npm ci
+npm run dev
+```
+
+Abrir `http://127.0.0.1:3000`; comprobar con `curl http://127.0.0.1:3000/health`. La base de pruebas debe usar otro `BOTICA_DB_PATH`; nunca sembrar ventas ficticias en la base activa.
+
+## Documentos de apoyo
+
+El seguimiento original cada 5 horas continúa activo y ya recibió el alcance actualizado. Queda una sola revisión periódica. Se detendrá cuando los flujos internos estén implementados y verificados, el informe entregado y las integraciones excluidas mapeadas. La programación no reinicia tokens ni garantiza trabajo continuo.
+
+- [Cómo levantar la aplicación](../COMO-LEVANTAR.md)
+- [Pruebas funcionales y evidencia UI](PRUEBAS-FUNCIONALES.md)
+- [Flujos y rutas de los módulos](FLUJOS-MODULOS.md)
+- [Arquitectura, API, acceso y datos](ARQUITECTURA.md)
+- [Lista de cierre funcional](CIERRE-FUNCIONAL.md)
+- [Mapa de integraciones excluidas](MAPA-INTEGRACIONES-EXCLUIDAS.md)
+- [Continuidad y próximos casos de aceptación](CONTINUIDAD.md)
+- [Investigación y capturas fuente](research/facturalaya/brief.md)

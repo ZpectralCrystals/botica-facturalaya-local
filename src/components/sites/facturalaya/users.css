@@ -1,0 +1,18 @@
+.user-permissions { border: 1px solid #e2e5ed; border-radius: 12px; margin: 18px 0 4px; padding: 16px; }
+.user-permissions legend { color: #33394a; font-size: 13px; font-weight: 700; padding: 0 7px; }
+.user-permission-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 11px 18px; }
+.user-permission-item { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.user-permission-grid label { display: flex; align-items: center; gap: 9px; flex: 1; color: #51596a; font-size: 12px; }
+.user-permission-item select { max-width: 105px; min-height: 30px; border: 1px solid #e1e4eb; border-radius: 7px; padding: 4px 6px; color: #4f5668; background: #fff; font-size: 10px; }
+.user-permission-grid input { accent-color: #5856d6; }
+.user-permission-grid input:focus-visible { outline: 2px solid #8582ee; outline-offset: 2px; }
+.user-action-permissions { border: 1px solid #e2e5ed; border-radius: 12px; margin: 14px 0 4px; padding: 14px 16px; }
+.user-action-permissions legend { color: #33394a; font-size: 13px; font-weight: 700; padding: 0 7px; }
+.user-action-permissions > p { color: #70778a; font-size: 12px; margin: 0 0 10px; }
+.user-action-permissions details { border-top: 1px solid #eceef3; padding: 8px 0; }
+.user-action-permissions summary { color: #41485a; cursor: pointer; font-size: 12px; font-weight: 650; }
+.user-action-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 8px 16px; padding: 12px 4px 3px; }
+.user-action-grid label { align-items: center; color: #51596a; display: flex; font-size: 12px; gap: 8px; }
+.user-action-grid input { accent-color: #c04457; }
+.user-action-grid input:focus-visible { outline: 2px solid #8582ee; outline-offset: 2px; }
+@media (max-width: 650px) { .user-permissions { padding: 13px; }.user-permission-grid { grid-template-columns: 1fr; } }

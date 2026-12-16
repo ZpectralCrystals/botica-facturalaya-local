@@ -1,0 +1,238 @@
+# Pruebas funcionales del clon local
+
+Actualizado: 14 de diciembre de 2026, America/Lima. Suites automáticas ejecutadas el 13/12; recorrido de compra/nota/abono y exportación UI completado el 14/12. Entorno utilizado: macOS, Node.js 26.6.0 y Next.js 16.4.6. El proyecto declara Node.js 24 o posterior; este ciclo no ejecutó el contenedor Docker ni otra versión de Node.
+
+## Ejecutar la verificación
+
+Desde la carpeta del proyecto:
+
+```bash
+cd "/Users/gg/Documents/ChatGPT/boticaa"
+npm test
+npm run check
+npm run test:http
+```
+
+- `npm test`: 34 escenarios de dominio y seguridad en archivos SQLite temporales.
+- `npm run check`: ESLint, tipos TypeScript y build de producción.
+- `npm run test:http`: 9 recorridos contra la API HTTP del build. Requiere haber ejecutado `npm run build` o `npm run check` después de modificar la aplicación.
+
+La suite HTTP copia `.next/standalone`, `.next/static` y `public` a un directorio temporal; arranca ese paquete con `node server.js`, en `127.0.0.1` y un puerto libre. Crea su propio SQLite con `BOTICA_DB_PATH`, no acepta una URL de destino y no usa el servidor habitual del puerto 3000. No copia archivos `.env*` ni `.data`, ni hereda tokens de proveedores. Crea contraseñas aleatorias desechables, y al finalizar detiene el proceso y elimina su directorio temporal. Ningún caso consulta proveedores externos.
+
+El conjunto utiliza un circuito secuencial: los casos comparten únicamente esa base efímera. Ejecutar el archivo completo; un fallo temprano puede impedir pasos posteriores. Los errores HTTP esperados, como 401, 403, 409 y rechazo de sobrepago, forman parte de la verificación.
+
+## Qué quedó comprobado
+
+| Recorrido HTTP | Comprobaciones |
+|---|---|
+| Acceso | Base inicialmente vacía, creación única de administrador, cookie HttpOnly/SameSite, inicio fallido/correcto, cierre de sesión y rechazo anónimo. |
+| Solicitudes e inventario | Rechazo de origen ajeno y `Sec-Fetch-Site: cross-site`, ausencia de cambios tras rechazo, alta de producto e historial de inventario accesible. |
+| Compras y CxP | Compra por S/50, ingreso de 10 unidades, pago inicial S/2, saldo S/48, rechazo de S/48,01 sin cambiar datos ni auditoría, pago exacto y saldo cero. |
+| Ventas y CxC | Venta de dos unidades por S/23,60, stock 10→8, pago inicial S/5, abono S/18,60, enlaces a Caja, rechazo de pago adicional, anulación y stock 8→10; segunda anulación rechazada. |
+| Restaurante | Preparación→listo→entregado→cobro, comprobante enlazado y anulación que restaura stock. |
+| Hotel | Habitación y estadía, check-in, rechazo de check-out con deuda, abono, recibo enlazado y habitación en limpieza. |
+| Taller | Configuración, equipo, diagnóstico→aprobación→reparación→listo, rechazo de entrega con deuda, cobro y recibo de entrega enlazado. |
+| Colaborador | Ventas en solo lectura, costos ocultos, historial de inventario no expuesto en el estado, almacén ajeno rechazado, bloqueo de altas/ventas/exportación/usuarios y rechazo de rol falso enviado en el formulario. |
+| Respaldo | Exportación sin hashes ni contraseña de prueba, vista previa, modificación posterior, restauración del catálogo y ventas, cuenta y sesión conservadas; exportación anónima rechazada. |
+
+Código: [suite HTTP](../tests/http.test.mjs), [servidor aislado](../scripts/isolated-test-server.mjs), [suite backend](../tests/backend.test.ts).
+
+## Levantar el entorno de aceptación UI
+
+```bash
+npm run build       # Si la aplicación cambió desde el último build
+npm run acceptance:ui
+```
+
+El comando [ui-acceptance-server.mjs](../scripts/ui-acceptance-server.mjs) crea otra copia standalone desechable. Imprime URL, correo y contraseña aleatoria válidos únicamente en esa instancia. No acepta una URL o base de destino: siempre crea ambas desde cero. No importa `.env*`, `.data` ni tokens externos. `Ctrl+C` cierra el servidor y elimina los datos; también se cierra automáticamente después de 60 minutos.
+
+Prepara por API un producto, un proveedor y dos compras USD 10 a tasa 3,7. Stock inicial de la prueba: 2; saldos PEN: 32,37 y 0,03. Esta preparación no cuenta como alta por interfaz. Las pruebas de abajo usan después controles visibles del navegador. No es una suite E2E automática ni un servidor permanente.
+
+## Fallos reproducidos y corregidos en este ciclo
+
+1. **Sobrepago en soles:** saldo S/8 aceptaba S/8,01. Caja recibía S/8 y el acumulado documental sumaba S/8,01. El servidor ahora rechaza ese exceso y deja intactos saldo, historial, Caja y auditoría. La tolerancia preexistente de un céntimo por conversión USD permanece; este cambio no redefine diferencias de cambio.
+2. **Historiales y CxC devolvían 500:** las consultas de auditoría de inventario, ventas y compras pasaban el argumento de límite sin un `LIMIT ?` en SQL. Se añadió el límite solo cuando corresponde. Pruebas comprueban filtrado por almacén antes de limitar, límites 0/1 y respaldo sin truncar el historial.
+3. **El paquete standalone no arrancaba:** el árbol local contenía `node_modules/node_modules`, ajeno al lockfile. La traza incluía 1.122 archivos bajo esa ruta duplicada y omitía el punto de entrada de Next en su ubicación esperada. Se apartó la copia anidada fuera del proyecto y se reconstruyó la caché de producción. La nueva traza tiene cero rutas duplicadas y el paquete arranca sin depender del `node_modules` del proyecto. No se cambió la versión de Next ni se añadió un parche de empaquetado. La suite HTTP detectará una regresión de arranque.
+4. **Abono USD limitado por redondeo:** una compra USD 10 a 3,7 con USD 1,25 iniciales mostraba USD 8,75 pendientes, pero el formulario solo permitía 8,74. Pagar ese máximo podía dejar un saldo PEN 0,03 que la UI redondeaba a un máximo USD 0,00. `purchasePaymentMaxAmount` ahora ofrece el importe redondeado si el servidor puede aceptarlo con su tolerancia USD existente; en caso contrario conserva el límite inferior. La regresión backend falló antes con `8.74 !== 8.75` y luego pasó para `[8.75]` y `[8.74, 0.01]`, con rechazo de 8,76, saldo cero y Caja PEN 37 por compra. No se promete liquidar residuos imposibles para cualquier tasa extrema ni se implementan ajustes de cambio.
+5. **Proveedor desaparecía del selector:** al elegirlo, la búsqueda se rellenaba con `RUC — nombre`, pero el filtro buscaba `RUC nombre`; la opción seleccionada quedaba fuera del `<select required>`. El navegador rechazaba guardar con «Selecciona un elemento de la lista». El filtro ahora conserva el registro seleccionado. Se verificó selección por lista para una factura y por RUC completo para su nota, ambas guardadas desde UI. `npm run check` pasó tras el cambio.
+6. **Cierre del servidor de aceptación:** `Ctrl+C` desde npm podía terminar el proceso antes de borrar su carpeta temporal. Se mantienen manejadores de `SIGINT`, `SIGTERM` y `SIGHUP` durante la limpieza. Una segunda ejecución confirmó salida 0, puerto cerrado y carpeta eliminada. La carpeta de la prueba anterior se eliminó después de confirmar que su servidor estaba detenido. Esto no modificó `.data`.
+
+Si vuelve a aparecer un error de dependencias al arrancar el build, detener los procesos de desarrollo, ejecutar `npm ci` desde la raíz y reconstruir. No copiar manualmente otro árbol `node_modules` dentro del existente. La base `.data` no forma parte de esa reparación.
+
+## Recorrido comprobado desde la interfaz
+
+Se abrió otro servidor standalone con una base vacía desechable. Se operaron los controles del navegador, sin sembrar datos por API en ese recorrido:
+
+1. Crear administrador temporal y entrar al dashboard.
+2. Crear `UI-001`, precio S/11,80, costo S/5, stock inicial 10.
+3. En POS, vender dos unidades a crédito con S/5 iniciales y vencimiento al día siguiente.
+4. Ver `NV01-00000001`: total S/23,60, IGV S/3,60 y saldo S/18,60.
+5. Abrir CxC, registrar el abono restante y observar deuda total S/0 y ausencia de cuentas pendientes.
+6. Abrir auditoría: emisión, pago inicial y abono aparecen con responsable y enlace al comprobante.
+7. Seguir ese enlace, revisar recibo con pagado S/23,60 y saldo S/0.
+8. Anular desde Comprobantes; el documento muestra «Anulado».
+9. Volver a Inventario: stock final 10.
+
+La captura de auditoría corresponde a datos ficticios de esta prueba:
+
+![Historial de emisión, pago inicial y abono de prueba](verification/2026-12-13-ui/cobranza-auditoria.jpg)
+
+La instancia temporal se detuvo y eliminó su base. La instalación habitual continúa en `http://127.0.0.1:3000`; `/health` respondió 200 después del recorrido.
+
+```mermaid
+flowchart LR
+  A[Base temporal vacía] --> B[Administrador y producto]
+  B --> C[Venta local S/23,60]
+  C --> D[Pago inicial S/5]
+  D --> E[CxC: abono S/18,60]
+  E --> F[Saldo cero y auditoría]
+  F --> G[Comprobante anulado]
+  G --> H[Inventario: 10 unidades]
+```
+
+## Cobertura que todavía falta
+
+La suite HTTP no conduce un navegador. El recorrido UI descrito fue una comprobación puntual, no una suite E2E reproducible en CI ni una certificación de las 58 pantallas.
+
+- Variantes de compras: importación UBL/Excel, lotes, notas por otros motivos, notas sin enlace y moneda/tasa distinta de la compra. Los casos PEN con devolución y dos cierres USD indicados abajo ya están comprobados.
+- Restaurante: variantes de combos, Delivery, PIN, abonos y documentos impresos; mesa, cocina, cobro y reverso básicos verificados abajo.
+- Hotel con reservas, cargos, cancelaciones, salida tardía y distintas tarifas.
+- Taller con repuestos, garantías, citas, PIN y seguimiento público.
+- Importaciones, adjuntos, exportaciones, impresión, reportes con filtros y tamaños móviles.
+- Aceptación de cada rol, sucursal y almacén en las pantallas correspondientes.
+- Cotejo visual y de reglas contra evidencia autorizada del sistema fuente. SUNAT/SIRE, WhatsApp y bancos/billeteras externas quedan [solo mapeados](MAPA-INTEGRACIONES-EXCLUIDAS.md), excluidos del cierre local por instrucción del usuario.
+
+No se enviaron comprobantes a SUNAT, mensajes, transferencias ni operaciones al sistema de referencia.
+
+## Recorridos adicionales de compras
+
+### Liquidación USD — 13 de diciembre
+
+Preparación por API en base aislada: dos compras USD 10, tasa 3,7 y pago inicial USD 1,25. En la segunda se preparó además un abono USD 8,74. Después se operó CxP desde el navegador:
+
+| Compra | Saldo PEN antes | Abono ofrecido y registrado desde UI | Resultado |
+|---|---:|---:|---|
+| F001-USD-01 | 32,37 | USD 8,75 | USD 10 pagados; saldo PEN 0 |
+| F001-USD-02 | 0,03 | USD 0,01 | USD 10 pagados; saldo PEN 0 |
+
+El filtro «Pendientes de Pago» quedó vacío; «Saldadas» mostró ambas compras. Evidencia:
+
+![Saldo residual USD abonable](verification/2026-12-13-ui/usd-residuo-abonable.jpg)
+
+![Ambas compras USD saldadas](verification/2026-12-13-ui/usd-compras-saldadas.jpg)
+
+### Compra PEN, devolución y saldo — 14 de diciembre
+
+Con el producto/proveedor preparados por `acceptance:ui`, se completó en navegador:
+
+1. Seleccionar proveedor de la lista, crear `F001-UI-PEN`, dos unidades a S/20, crédito y S/10 iniciales.
+2. Guardar borrador. La opción del proveedor permanece seleccionada y el navegador admite el envío.
+3. Recibir compra. Inventario muestra stock 4, desde 2 iniciales, y costo promedio S/28,50.
+4. Crear `FC01-UI-DEV` seleccionando proveedor mediante su RUC completo. Enlazar a `F001-UI-PEN`, motivo «Devolución por ítem», copiar líneas y reducir cantidad a una unidad.
+5. Aplicar nota de S/20. Saldo de la factura pasa de S/30 a S/10.
+6. Registrar el abono S/10. Detalle de compra muestra total S/40, pagado S/20, nota asociada −S/20 y saldo cero.
+7. Abrir el enlace del abono a Caja: egreso S/10 con referencia `PRUEBA-UI-SALDO` y enlace de vuelta a la compra. Una comprobación posterior por API confirmó dos egresos vinculados, suma S/20, y la misma nota asociada.
+8. Inventario muestra stock final 3. Kardex muestra una salida por devolución con saldo 3 y costo promedio S/28,50. El efecto de la nota en la deuda es S/20; el costo de salida de inventario utiliza el promedio vigente, no el precio documental de la nota.
+9. Descargar Excel del Kardex. Lectura del archivo confirmó una fila: salida 1, saldo 3, valor S/28,50 y motivo `Devolución FC01-UI-DEV · nota de crédito`.
+
+```mermaid
+flowchart LR
+  A[Stock inicial 2] --> B[Compra: 2 unidades por S/40]
+  B --> C[Borrador]
+  C --> D[Recibir: stock 4 y pago S/10]
+  D --> E[Nota por una unidad: S/20]
+  E --> F[Stock 3 y deuda S/10]
+  F --> G[Abono S/10]
+  G --> H[Saldo cero, Caja S/20 y Excel del Kardex]
+```
+
+![Compra con nota, pagos y saldo cero](verification/2026-12-14-ui/compra-nota-saldo-cero.jpg)
+
+![Kardex de devolución](verification/2026-12-14-ui/devolucion-kardex.jpg)
+
+Archivo comprobado: [Excel de salida por devolución](verification/2026-12-14-ui/devolucion-movimientos.xlsx). Captura adicional: [stock final](verification/2026-12-14-ui/compra-devolucion-stock.jpg). El [bloqueo anterior](verification/2026-12-13-ui/compra-proveedor-seleccion-bloqueada.jpg) quedó documentado antes de corregirlo.
+
+La instancia de compra se detuvo y se eliminó su base de prueba. Estos resultados aceptan los casos descritos, no todos los motivos de notas ni todos los escenarios contables. Próximos casos priorizados en [CONTINUIDAD.md](CONTINUIDAD.md).
+
+
+## Restaurante y Hotel — aceptación UI del 14 de diciembre
+
+Se usó otro `acceptance:ui` con producto/proveedor/compras preparados por API. Configuración de Restaurante, mesa, pedido, habitación, reserva, servicio adicional y pagos se operaron con controles visibles. La instancia temporal expiró y su carpeta fue eliminada; no se modificó la base operativa. Registro documental actualizado el 15/12.
+
+### Restaurante: pedido, cobro y reverso
+
+1. Configurar cobro al entregar, estación `Cocina UI` y etapa «Preparando» encendida.
+2. Crear `Mesa UI 1` en `Salón UI`, abrir su POS y enviar un producto de S/59 para dos comensales.
+3. Aviso, detalle, listado y comprobante identifican el mismo pedido diario #1; la URL conserva el ID interno 10.
+4. Iniciar plato → marcar listo → entregar. Cobro no disponible antes de entregar.
+5. Confirmar cobro una vez. El botón desaparece y aparece el enlace **Ver comprobante**.
+6. Seguir enlace: `NV01-00000001`, total/pagado S/59, saldo cero, un pago en efectivo. Inventario baja 2→1.
+7. Volver al pedido y confirmar anulación. Desaparecen cobro/anulación; el comprobante queda anulado.
+8. Caja filtrada por `NV01-00000001`: ingreso S/59 y egreso por anulación S/59, ambos con vínculo al documento. Inventario vuelve a 2.
+
+Correcciones de UI comprobadas con `npm run check` y este recorrido: aviso del POS usa la numeración diaria, pie del diálogo permite varias filas de botones y pedido cobrado/anulado ofrece enlace directo al comprobante. No se cambiaron reglas contables. No se intentó una segunda anulación por API en esta instancia; desde UI ya no se ofrece esa acción.
+
+![Acciones de pedido dentro del diálogo](verification/2026-12-14-ui/restaurante-acciones-cobro.jpg)
+
+![Ingreso y devolución del pedido](verification/2026-12-14-ui/restaurante-caja-reverso.jpg)
+
+```mermaid
+flowchart LR
+  A[Mesa y pedido S/59] --> B[En espera]
+  B --> C[Preparando]
+  C --> D[Listo]
+  D --> E[Entregado]
+  E --> F[Cobro: documento y Caja +59]
+  F --> G[Stock 2 a 1]
+  G --> H[Anulación desde Pedidos]
+  H --> I[Documento anulado y Caja -59]
+  I --> J[Stock vuelve a 2]
+```
+
+**Impresión pendiente:** en una instancia anterior del mismo día, «Imprimir precuenta» invocó `window.print`; el navegador interno quedó sin permitir inspeccionar el diálogo. Se recuperó con una pestaña nueva del mismo navegador. No se acepta impresión ni se atribuye el bloqueo a un defecto de la aplicación sin evidencia adicional. Quedan variantes de combos, Delivery, PIN, abonos, móvil y comprobación de los documentos impresos.
+
+### Brecha de almacén en abonos de Hotel y Taller — 16 de diciembre
+
+La suite HTTP ampliada reveló que los abonos originados en Hotel/Taller creaban movimientos de Caja sin `warehouseId`, aunque la estadía/orden pertenece al almacén activo. La API de Caja tampoco exponía el almacén del propio movimiento si faltaba en el registro de origen. Ahora cada abono resuelve y conserva el almacén de la operación; Caja informa el contexto disponible del origen o del movimiento.
+
+La suite aislada primero falló con `undefined !== '1'` en la comprobación de almacén. Tras compilar el cambio, `npm run check` aprobó lint, TypeScript y build; `npm run test:http` aprobó 9/9. El caso de Hotel comprueba tres pagos S/20 + S/40 + S/60, total/cobro S/120, número de boleta en cada origen de Caja, disponibilidad del vínculo, almacén `1` y stock de servicio sin consumo. Taller también comprueba que su abono enlaza el número del comprobante. Todo corre en SQLite desechable.
+
+```mermaid
+flowchart LR
+  A[Abono Hotel o Taller] --> B[Resolver sucursal y almacén de origen]
+  B --> C[Guardar movimiento de Caja con almacén]
+  C --> D[Construir origen con referencia del comprobante]
+  D --> E[Consulta consolidada por período]
+```
+
+### Hotel: reserva, servicio, abonos y salida
+
+1. Crear habitación `UI-101`, tipo manual `Simple UI`, tarifa S/100 y capacidad 2.
+2. Reservar una noche (14→15/12), huésped ficticio y adelanto S/20. Confirmar check-in: habitación ocupada, saldo S/80.
+3. Intentar check-out con deuda: muestra «Registra el pago total antes del check-out.» y conserva la estadía abierta.
+4. Crear desde Inventario `UI-HOTEL-SERV`, nombre `Lavandería UI`, unidad Servicio, precio S/20 y stock 0.
+5. Añadir servicio a la estadía, guardar y volver a abrir: total S/120, saldo S/100.
+6. Registrar abonos S/40 y S/60 con referencias distintas. Total abonado S/120; desaparece el formulario de cobro al liquidar.
+7. Confirmar check-out: estadías abiertas 0 y habitación en Limpieza. Pulsar «Limpieza terminada»: habitación Libre.
+8. Historial muestra estadía Finalizada, total S/120, saldo cero y vínculo a `B001-00000001`.
+9. Recibo incluye hospedaje S/100 + lavandería S/20 y los tres pagos originales S/20, S/40 y S/60; pagado S/120, saldo cero.
+10. Resumen de Caja muestra cuatro ingresos que suman S/179: incluye S/59 del pedido anterior y S/120 de Hotel. Buscar `B001-00000001` en movimientos no devuelve filas; falta comprobar la búsqueda y enlaces por origen de estadía. No se afirma todavía esa navegación completa.
+
+![Salida rechazada con deuda](verification/2026-12-14-ui/hotel-salida-con-deuda.jpg)
+
+![Recibo del hotel con pagos originales](verification/2026-12-14-ui/hotel-recibo-abonos.jpg)
+
+```mermaid
+flowchart TD
+  A[Reserva S/100 y adelanto S/20] --> B[Check-in: ocupada]
+  B --> C{Saldo cancelado?}
+  C -->|No| D[Check-out rechazado]
+  D --> E[Servicio S/20: total S/120]
+  E --> F[Abonos S/40 y S/60]
+  F --> C
+  C -->|Sí| G[Check-out y boleta local]
+  G --> H[Habitación en limpieza]
+  H --> I[Limpieza terminada: libre]
+```
+
+Quedan por verificar detalle/enlaces de Caja de la estadía, ausencia de movimientos de stock por servicios, cancelaciones, tarifas alternativas, salida tardía, configuración/plano, turnos y permisos. Este circuito acepta el caso básico, no todo Hotel ni equivalencia 1:1.
