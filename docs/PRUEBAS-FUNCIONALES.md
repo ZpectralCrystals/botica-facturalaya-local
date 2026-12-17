@@ -1,6 +1,6 @@
 # Pruebas funcionales del clon local
 
-Actualizado: 17 de diciembre de 2026, America/Lima. Las aceptaciones UI Hotel→Caja y Taller→Caja se completaron el 17/12 en instancias temporales. Suites automáticas y regresiones de Taller, importación de catálogo, filtros de reportes y adjuntos/respaldo pasaron el 16/12; compra/nota/abono y exportación UI se completaron el 14/12. Entorno utilizado: macOS, Node.js 26.6.0 y Next.js 16.4.6. El proyecto declara Node.js 24 o posterior; este ciclo no ejecutó el contenedor Docker ni otra versión de Node.
+Actualizado: 17 de diciembre de 2026, America/Lima. Las aceptaciones UI Hotel→Caja, Taller→Caja, Delivery→Caja/anulación y respaldo con adjunto se completaron el 17/12 en instancias temporales. Suites automáticas y regresiones de Taller, importación de catálogo, filtros de reportes y adjuntos/respaldo pasaron el 16/12; compra/nota/abono y exportación UI se completaron el 14/12. Entorno utilizado: macOS, Node.js 26.6.0 y Next.js 16.4.6. El proyecto declara Node.js 24 o posterior; este ciclo no ejecutó el contenedor Docker ni otra versión de Node.
 
 ## Ejecutar la verificación
 
@@ -98,7 +98,7 @@ flowchart LR
 La suite HTTP no conduce un navegador. El recorrido UI descrito fue una comprobación puntual, no una suite E2E reproducible en CI ni una certificación de las 58 pantallas.
 
 - Variantes de compras: importación UBL/Excel, lotes, notas por otros motivos, notas sin enlace y moneda/tasa distinta de la compra. Los casos PEN con devolución y dos cierres USD indicados abajo ya están comprobados.
-- Restaurante: variantes de combos, Delivery, PIN, abonos y documentos impresos; mesa, cocina, cobro y reverso básicos verificados abajo.
+- Restaurante: Delivery con envío cobrado por el restaurante, canal Web, cobro en efectivo, anulación enlazada a Caja y reposición de stock aceptados por UI; faltan combos, PIN, abonos y documentos impresos. El avance básico de mesa/cocina también está verificado abajo.
 - Hotel con cancelaciones, salida tardía y distintas tarifas; navegación/búsqueda de Caja por boleta aceptada para el caso básico del 17/12.
 - Taller: el caso básico UI→Caja (consumo, bloqueo por saldo, abonos, recibo y enlaces de origen) y la regresión HTTP de reverso parcial están aceptados; siguen pendientes lotes FEFO en devolución visual, garantías, citas, PIN y seguimiento público.
 - Importaciones, adjuntos, exportaciones, impresión, reportes con filtros y tamaños móviles.
@@ -192,7 +192,7 @@ flowchart LR
   I --> J[Stock vuelve a 2]
 ```
 
-**Impresión pendiente:** en una instancia anterior del mismo día, «Imprimir precuenta» invocó `window.print`; el navegador interno quedó sin permitir inspeccionar el diálogo. Se recuperó con una pestaña nueva del mismo navegador. No se acepta impresión ni se atribuye el bloqueo a un defecto de la aplicación sin evidencia adicional. Quedan variantes de combos, Delivery, PIN, abonos, móvil y comprobación de los documentos impresos.
+**Impresión pendiente:** en una instancia anterior del 14/12, «Imprimir precuenta» invocó `window.print`; el navegador interno quedó sin permitir inspeccionar el diálogo. Se recuperó con una pestaña nueva del mismo navegador. No se acepta impresión ni se atribuye el bloqueo a un defecto de la aplicación sin evidencia adicional. En esa fecha quedaban variantes de combos, Delivery, PIN, abonos, móvil y comprobación de los documentos impresos; el flujo Delivery se aceptó el 17/12 y se documenta al final.
 
 ### Brecha de almacén en abonos de Hotel y Taller — 16 de diciembre
 
@@ -385,4 +385,26 @@ flowchart LR
   H --> I[Descargar PDF restaurado]
   I --> J[SHA-256 coincide con el original]
   K[Guía sigue en borrador] --> L[No se prepara traslado ni cambia stock]
+```
+
+### Restaurante Delivery: cobro, anulación, Caja y Kardex — 17 de diciembre
+
+En una instancia `npm run acceptance:ui` con SQLite temporal se activó Delivery, seguimiento, cobro del envío por el restaurante y canales locales; la pantalla confirmó que la configuración quedó guardada. Se generó un pedido a nombre de `Cliente UI temporal Delivery`, canal `Web de la tienda`, con una unidad de `Producto compras UI` (S/59) y S/5 de envío. El total fue S/64, cobrado en efectivo al pedir. El detalle mostró el pedido #1 en Preparando, dirección, canal, responsable del envío y enlace a `NV01-00000001`; el comprobante separó producto S/59 y envío S/5, registró pagado S/64 y saldo cero.
+
+La venta bajó stock de 2 a 1. En Caja se vio un ingreso S/64 por `Cobro al emitir · venta NV01-00000001`, enlazado al comprobante. Al anular el pedido, la UI mostró estado Cancelada y confirmó que comprobante, inventario y Caja quedaron coordinados. El documento pasó a Anulado; Caja añadió egreso de devolución S/64, enlazado a `Anulación NV01-00000001`. En Kardex se observaron la salida de venta de 1 unidad (saldo 1) y el ingreso por anulación de 1 (saldo 2). El resumen de comprobantes anulados quedó en S/0. Este recorrido no avanzó el pedido a «En camino» ni imprimió comanda/precuenta; esos pasos permanecen pendientes.
+
+Se cerró el servidor temporal del puerto 63784, se eliminó su carpeta y se verificó que no quedara listener; `/health` del servidor habitual en 3000 respondió 200. No se tocó la base `.data`.
+
+```mermaid
+flowchart LR
+  A[Activar Delivery y canales locales] --> B[Pedido web: producto S/59 + envío S/5]
+  B --> C[Cobrar S/64 en efectivo]
+  C --> D[Comprobante NV01-00000001 y pedido Preparando]
+  C --> E[Stock 2 → 1]
+  C --> F[Caja: ingreso enlazado S/64]
+  D --> G[Anular pedido completo]
+  G --> H[Comprobante Anulado]
+  G --> I[Stock 1 → 2 en Kardex]
+  G --> J[Caja: egreso de devolución S/64 enlazado]
+  K[Seguimiento En camino e impresión] -.-> L[Pendiente de aceptación]
 ```

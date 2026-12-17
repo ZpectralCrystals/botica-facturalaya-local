@@ -1614,3 +1614,22 @@ flowchart LR
   H[Respaldo sin adjuntos en caso básico] -.-> I[Variante separada: PDF restaurado byte a byte]
   I --> J[Hash original igual al descargado]
 ```
+
+### Delivery de Restaurante: pedido y anulación — 17/12/2026
+
+Aceptación UI en SQLite temporal. Se activaron Delivery, seguimiento, canal Web y envío a cargo del restaurante. El pedido #1 cobró en efectivo al pedir: producto S/59 + envío S/5, total S/64; el comprobante local `NV01-00000001` mostró ambos renglones, pagado S/64 y saldo cero. Inventario bajó de 2 a 1 y Caja registró un ingreso efectivo enlazado a la venta.
+
+La anulación desde Pedidos marcó la nota y el pedido como anulados, restauró una unidad y creó un egreso de Caja S/64 enlazado a la anulación. Kardex mostró salida por venta con saldo 1 y entrada por anulación con saldo 2. El resumen de documentos excluyó la nota anulada. Seguimiento se dejó activado en configuración, pero no se avanzó el pedido a «En camino»; tampoco se imprimieron comanda/precuenta. La aceptación no cubre esos estados ni el cotejo 1:1.
+
+```mermaid
+flowchart LR
+  A[Configurar canal Web y envío a cargo del restaurante] --> B[Crear Delivery: producto S/59 + envío S/5]
+  B --> C[Cobrar S/64 en efectivo]
+  C --> D[Nota NV01-00000001 y pedido Preparando]
+  D --> E[Stock 2→1 y Caja +S/64 enlazada]
+  E --> F[Anular desde Pedidos]
+  F --> G[Nota Anulada y documento fuera del resumen]
+  F --> H[Stock 1→2 por devolución de inventario]
+  F --> I[Caja -S/64 enlazada a la anulación]
+  J[En camino y documentos impresos] -.-> K[Pendiente]
+```
