@@ -90,7 +90,7 @@ npm run check
 npm run test:http
 ```
 
-El último comando levanta una copia temporal del build en un puerto libre, crea datos ficticios, verifica diez recorridos por API y elimina esa copia al terminar. No utiliza el servidor del puerto 3000 ni la base `.data/botica.sqlite`. Ejecuta `npm run check` de nuevo antes si cambió el código de la aplicación. La [guía de pruebas funcionales](docs/PRUEBAS-FUNCIONALES.md) explica resultados, evidencia de navegador y límites de cobertura.
+El último comando levanta una copia temporal del build en un puerto libre, crea datos ficticios, verifica once recorridos por API y elimina esa copia al terminar. No utiliza el servidor del puerto 3000 ni la base `.data/botica.sqlite`. Ejecuta `npm run check` de nuevo antes si cambió el código de la aplicación. La [guía de pruebas funcionales](docs/PRUEBAS-FUNCIONALES.md) explica resultados, evidencia de navegador y límites de cobertura.
 
 Para recorrer pantallas con datos desechables, después de tener el build actualizado:
 

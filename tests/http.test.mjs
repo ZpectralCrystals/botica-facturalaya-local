@@ -234,6 +234,39 @@ test('HTTP workshop approval, repair, collection and delivery create one linked 
   assert.equal((await state()).products.find(item => item.id === spare.id).stock, 2);
 });
 
+test('HTTP consolidated reports respect branch and warehouse filters', async () => {
+  const branch = (await moduleAction('branches', 'save', { name: 'Sucursal de reporte', code: 'HTTP-REP', address: 'Dirección de prueba' })).record;
+  const branchId = String(branch.id);
+  const branchState = (await admin.request(`/api/state?branchId=${branchId}`)).body;
+  const mainWarehouse = branchState.warehouses.find(item => item.isDefault);
+  assert.ok(mainWarehouse);
+  const productResult = await action({ type: 'saveProduct', branchId, warehouseId: mainWarehouse.id,
+    product: productInput({ code: 'HTTP-REPORT-PRODUCT', name: 'Producto consolidado', price: 12, cost: 4, stock: 4 }) });
+  const reportProduct = productResult.state.products.find(item => item.code === 'HTTP-REPORT-PRODUCT');
+  const other = (await moduleAction('warehouses', 'save', { name: 'Segundo almacén', code: 'HTTP-REP-2' }, undefined,
+    { branchId, warehouseId: mainWarehouse.id })).record;
+  await action({ type: 'stockMovement', productId: reportProduct.id, kind: 'in', quantity: 2, reason: 'Prueba de consolidación', branchId, warehouseId: String(other.id) });
+  await action({ type: 'createSale', branchId, warehouseId: mainWarehouse.id, sale: {
+    type: '77', clientId: null, clientName: 'Cliente de reporte', clientDocument: '', clientAddress: '',
+    items: [{ productId: reportProduct.id, quantity: 1, price: 12 }], discountPercent: 0,
+    paymentMethod: 'Efectivo', paid: 12, notes: '', dueDate: '', branchId, warehouseId: mainWarehouse.id,
+  } });
+
+  const branchSales = (await admin.request(`/api/module-report-data?module=sales-detail&branchId=${branchId}&warehouseId=all`)).body;
+  assert.equal(branchSales.sales.length, 1);
+  assert.equal(branchSales.sales[0].branchId, branchId);
+  const mainSales = (await admin.request(`/api/module-report-data?module=sales-detail&branchId=${scope.branchId}&warehouseId=all`)).body;
+  assert.equal(mainSales.sales.some(item => item.branchId === branchId), false);
+
+  const allInventory = (await admin.request(`/api/module-report-data?module=permanent-inventory&branchId=${branchId}&warehouseId=all`)).body;
+  assert.equal(allInventory.products.find(item => item.id === reportProduct.id).stock, 5);
+  assert.deepEqual([...new Set(allInventory.movements.filter(item => item.productId === reportProduct.id).map(item => item.warehouseId))].sort(), [String(mainWarehouse.id), String(other.id)].sort());
+  const oneWarehouse = (await admin.request(`/api/module-report-data?module=permanent-inventory&branchId=${branchId}&warehouseId=${mainWarehouse.id}`)).body;
+  assert.equal(oneWarehouse.products.find(item => item.id === reportProduct.id).stock, 3);
+  assert.ok(oneWarehouse.movements.filter(item => item.productId === reportProduct.id).every(item => item.warehouseId === String(mainWarehouse.id)));
+  await admin.request(`/api/module-report-data?module=permanent-inventory&branchId=${scope.branchId}&warehouseId=${other.id}`, { status: 404 });
+});
+
 test('HTTP collaborator permissions, warehouse scope and action limits cannot be overridden by payload', async () => {
   otherWarehouse = (await moduleAction('warehouses', 'save', { name: 'Almacén restringido', code: 'HTTP-SEC' })).record;
   const readerAccount = { name: 'Ventas lectura', email: 'reader@example.test', password: randomBytes(24).toString('hex'),
@@ -250,6 +283,7 @@ test('HTTP collaborator permissions, warehouse scope and action limits cannot be
   await action({ type: 'createSale', actorRole: 'admin', actorId: 1, sale: {} }, 403, reader);
   await action({ type: 'saveProduct', product: productInput({ code: 'FORBIDDEN' }) }, 403, reader);
   await reader.request(`/api/state?warehouseId=${otherWarehouse.id}`, { status: 403 });
+  await reader.request(`/api/module-report-data?module=sales-detail&branchId=all&warehouseId=all`, { status: 403 });
   await reader.request('/api/users', { status: 403 });
   await reader.request('/api/export', { status: 403 });
   assert.deepEqual(await state(), before);
