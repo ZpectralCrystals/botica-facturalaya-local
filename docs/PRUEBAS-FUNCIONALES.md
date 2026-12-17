@@ -1,6 +1,6 @@
 # Pruebas funcionales del clon local
 
-Actualizado: 16 de diciembre de 2026, America/Lima. Suites automáticas y regresiones de repuestos de Taller, importación de catálogo y filtros de reportes ejecutadas el 16/12; recorridos de compra/nota/abono y exportación UI completados el 14/12. Entorno utilizado: macOS, Node.js 26.6.0 y Next.js 16.4.6. El proyecto declara Node.js 24 o posterior; este ciclo no ejecutó el contenedor Docker ni otra versión de Node.
+Actualizado: 16 de diciembre de 2026, America/Lima. Suites automáticas y regresiones de repuestos de Taller, importación de catálogo, filtros de reportes y adjuntos/respaldo ejecutadas el 16/12; recorridos de compra/nota/abono y exportación UI completados el 14/12. Entorno utilizado: macOS, Node.js 26.6.0 y Next.js 16.4.6. El proyecto declara Node.js 24 o posterior; este ciclo no ejecutó el contenedor Docker ni otra versión de Node.
 
 ## Ejecutar la verificación
 
@@ -15,7 +15,7 @@ npm run test:http
 
 - `npm test`: 34 escenarios de dominio y seguridad en archivos SQLite temporales.
 - `npm run check`: ESLint, tipos TypeScript y build de producción.
-- `npm run test:http`: 11 recorridos contra la API HTTP del build. Requiere haber ejecutado `npm run build` o `npm run check` después de modificar la aplicación.
+- `npm run test:http`: 12 recorridos contra la API HTTP del build. Requiere haber ejecutado `npm run build` o `npm run check` después de modificar la aplicación.
 
 La suite HTTP copia `.next/standalone`, `.next/static` y `public` a un directorio temporal; arranca ese paquete con `node server.js`, en `127.0.0.1` y un puerto libre. Crea su propio SQLite con `BOTICA_DB_PATH`, no acepta una URL de destino y no usa el servidor habitual del puerto 3000. No copia archivos `.env*` ni `.data`, ni hereda tokens de proveedores. Crea contraseñas aleatorias desechables, y al finalizar detiene el proceso y elimina su directorio temporal. Ningún caso consulta proveedores externos.
 
@@ -29,13 +29,14 @@ El conjunto utiliza un circuito secuencial: los casos comparten únicamente esa 
 | Solicitudes e inventario | Rechazo de origen ajeno y `Sec-Fetch-Site: cross-site`, ausencia de cambios tras rechazo, alta de producto e historial de inventario accesible. |
 | Importación de catálogo | Un lote con primera fila válida y una fila duplicada falla completo sin cambiar catálogo ni auditoría; un lote válido crea dos productos y dos entradas de historial. |
 | Reportes multi-sucursal/almacén | Venta de una segunda sucursal y stock distribuido entre dos almacenes: consolidado suma ambos; filtro por almacén devuelve 3 vs. 2 unidades; almacén de otra sucursal devuelve 404; colaborador recibe 403 en reporte consolidado. |
+| Adjuntos de guía y respaldo | Rechazo de PDF con firma incorrecta; descarga byte a byte del PDF válido; almacén ajeno 404 y colaborador 403; exportar, borrar y restaurar recupera el archivo original. |
 | Compras y CxP | Compra por S/50, ingreso de 10 unidades, pago inicial S/2, saldo S/48, rechazo de S/48,01 sin cambiar datos ni auditoría, pago exacto y saldo cero. |
 | Ventas y CxC | Venta de dos unidades por S/23,60, stock 10→8, pago inicial S/5, abono S/18,60, enlaces a Caja, rechazo de pago adicional, anulación y stock 8→10; segunda anulación rechazada. |
 | Restaurante | Preparación→listo→entregado→cobro, comprobante enlazado y anulación que restaura stock. |
 | Hotel | Habitación y estadía, check-in, rechazo de check-out con deuda, abono, recibo enlazado y habitación en limpieza. |
 | Taller | Configuración, equipo, diagnóstico→aprobación→reparación, consumo diferido de repuestos, bloqueo de cambios después del consumo, deuda, cobro, entrega, anulación y devolución parcial de repuestos inspeccionados. Stock y recibo enlazado. |
 | Colaborador | Ventas en solo lectura, costos ocultos, historial de inventario no expuesto en el estado, almacén ajeno rechazado, bloqueo de altas/ventas/exportación/usuarios y rechazo de rol falso enviado en el formulario. |
-| Respaldo | Exportación sin hashes ni contraseña de prueba, vista previa, modificación posterior, restauración del catálogo y ventas, cuenta y sesión conservadas; exportación anónima rechazada. |
+| Respaldo | Exportación sin hashes ni contraseña de prueba, vista previa, modificación posterior, restauración de catálogo, ventas y archivo adjunto, cuenta y sesión conservadas; exportación anónima rechazada. |
 
 Código: [suite HTTP](../tests/http.test.mjs), [servidor aislado](../scripts/isolated-test-server.mjs), [suite backend](../tests/backend.test.ts).
 
@@ -197,7 +198,7 @@ flowchart LR
 
 La suite HTTP ampliada reveló que los abonos originados en Hotel/Taller creaban movimientos de Caja sin `warehouseId`, aunque la estadía/orden pertenece al almacén activo. La API de Caja tampoco exponía el almacén del propio movimiento si faltaba en el registro de origen. Ahora cada abono resuelve y conserva el almacén de la operación; Caja informa el contexto disponible del origen o del movimiento.
 
-La suite aislada primero falló con `undefined !== '1'` en la comprobación de almacén. Tras compilar el cambio, `npm run check` aprobó lint, TypeScript y build; el recorrido Hotel/Taller pasó junto con los otros casos. La suite HTTP vigente pasó 11/11 el 16/12. Hotel comprueba tres pagos S/20 + S/40 + S/60, total/cobro S/120, número de boleta en cada origen de Caja, disponibilidad del vínculo, almacén `1` y stock de servicio sin consumo. Taller comprueba que su abono enlaza el número del comprobante. Todo corre en SQLite desechable.
+La suite aislada primero falló con `undefined !== '1'` en la comprobación de almacén. Tras compilar el cambio, `npm run check` aprobó lint, TypeScript y build; el recorrido Hotel/Taller pasó junto con los otros casos. La suite HTTP vigente pasó 12/12 el 16/12. Hotel comprueba tres pagos S/20 + S/40 + S/60, total/cobro S/120, número de boleta en cada origen de Caja, disponibilidad del vínculo, almacén `1` y stock de servicio sin consumo. Taller comprueba que su abono enlaza el número del comprobante. Todo corre en SQLite desechable.
 
 ```mermaid
 flowchart LR
@@ -211,7 +212,7 @@ flowchart LR
 
 Se amplió el recorrido HTTP aislado de Taller para cubrir un repuesto real de inventario. El servidor desechable comenzó con tres unidades de un producto a S/30 y costo S/7; el presupuesto registró dos unidades más S/50 de mano de obra, total S/110. La configuración fijó consumo «Al iniciar reparación»: stock permaneció en 3 al recibir/aprobar y bajó a 1 al entrar a reparación, con asignaciones de costo/lote conservadas. Intentar cambiar la cantidad después del consumo devolvió 409 y dejó el estado íntegro. Sin pago, la entrega fue rechazada. El cobro total creó un recibo local enlazado; al anular, se devolvió e inspeccionó una unidad y el stock quedó en 2. Una segunda anulación fue rechazada sin volver a reponer stock.
 
-Acciones cubiertas por HTTP/API en SQLite temporal; esta verificación no recorrió los formularios de Taller con navegador. `npm test` pasó 34/34; `npm run check` pasó lint, TypeScript y build; `npm run test:http` pasó 11/11 con este caso extendido y las regresiones de reportes e importación atómica.
+Acciones cubiertas por HTTP/API en SQLite temporal; esta verificación no recorrió los formularios de Taller con navegador. `npm test` pasó 34/34; `npm run check` pasó lint, TypeScript y build; `npm run test:http` pasó 12/12 con este caso extendido y las regresiones de reportes, adjuntos e importación atómica.
 
 ```mermaid
 flowchart LR
@@ -252,6 +253,23 @@ flowchart LR
   D --> F[Filtro principal: stock 3]
   E --> G[Filtro secundario: stock 2]
   G --> H[Almacén ajeno: 404; colaborador: 403]
+```
+
+### Adjuntos de guías: permisos, integridad y restauración — 16 de diciembre
+
+En una guía de borrador de la base temporal se rechazó un archivo `.pdf` cuyo contenido no tenía firma PDF y la lista permaneció vacía. Luego se subió un PDF de prueba y la descarga devolvió exactamente los mismos bytes y el nombre indicado. Consultar con otro almacén recibió 404; un colaborador sin permiso de Guías recibió 403. El flujo de respaldo exportó el archivo en Base64; tras borrarlo, una vista previa y restauración recuperaron el adjunto y su contenido original, sin reemplazar la cuenta ni la sesión local.
+
+La verificación cubre HTTP y almacenamiento/restauración en SQLite efímero; no prueba la interfaz de archivo, límite de 8 MB, adjuntos de productos/QR ni vista previa en navegador.
+
+```mermaid
+flowchart LR
+  A[Guía borrador] --> B[Rechazar firma falsa]
+  B --> C[Subir PDF válido]
+  C --> D[Validar almacén y permiso]
+  D --> E[Descargar bytes iguales]
+  E --> F[Exportar respaldo y borrar adjunto]
+  F --> G[Previsualizar y restaurar]
+  G --> H[Adjunto y sesión conservados]
 ```
 
 ### Hotel: reserva, servicio, abonos y salida

@@ -12,6 +12,9 @@ let product;
 let purchase;
 let sale;
 let otherWarehouse;
+let guide;
+let guideAttachment;
+const guidePdf = Buffer.from('%PDF-1.7\nDisposable evidence file\n%%EOF');
 const account = { name: 'Administrador de aceptación', email: 'admin@example.test', password: randomBytes(24).toString('hex') };
 before(async () => { server = await startIsolatedTestServer(); });
 after(async () => { await server?.stop(); });
@@ -32,6 +35,14 @@ function client() {
       const setCookie = response.headers.get('set-cookie');
       if (setCookie) cookie = setCookie.split(';')[0];
       return { body, headers: response.headers };
+    },
+    async bytes(path, { status = 200 } = {}) {
+      const response = await fetch(`${server.baseUrl}${path}`, {
+        method: 'GET', redirect: 'manual', signal: AbortSignal.timeout(10_000),
+        headers: cookie ? { Cookie: cookie } : {},
+      });
+      assert.equal(response.status, status, `GET ${path}: estado inesperado`);
+      return { body: new Uint8Array(await response.arrayBuffer()), headers: response.headers };
     },
   };
 }
@@ -267,6 +278,28 @@ test('HTTP consolidated reports respect branch and warehouse filters', async () 
   await admin.request(`/api/module-report-data?module=permanent-inventory&branchId=${scope.branchId}&warehouseId=${other.id}`, { status: 404 });
 });
 
+test('HTTP guide attachments validate scope, content signature and download bytes', async () => {
+  guide = (await moduleAction('guides', 'save', { items: [] }, undefined, { allowIncompleteGuideDraft: true })).record;
+  const wrongWarehouse = (await moduleAction('warehouses', 'save', { name: 'Guía en almacén ajeno', code: 'HTTP-GUIDE-WH' }, undefined, scope)).record;
+  const root = `/api/guides/${guide.id}/attachments?warehouseId=${scope.warehouseId}`;
+  const invalid = new FormData();
+  invalid.set('file', new File(['not a PDF'], 'invalid.pdf', { type: 'application/pdf' }));
+  await admin.request(root, { method: 'POST', form: invalid, status: 400 });
+  assert.deepEqual((await admin.request(root)).body.attachments, []);
+
+  const upload = new FormData();
+  upload.set('file', new File([guidePdf], 'guia-prueba.pdf', { type: 'application/pdf' }));
+  guideAttachment = (await admin.request(root, { method: 'POST', form: upload, status: 201 })).body.attachment;
+  const listed = await admin.request(root);
+  assert.deepEqual(listed.body.attachments.map(item => ({ name: item.name, mediaType: item.mediaType, size: item.size })), [
+    { name: 'guia-prueba.pdf', mediaType: 'application/pdf', size: guidePdf.length },
+  ]);
+  const downloaded = await admin.bytes(`/api/guides/${guide.id}/attachments/${guideAttachment.id}?warehouseId=${scope.warehouseId}`);
+  assert.deepEqual(Buffer.from(downloaded.body), guidePdf);
+  assert.match(downloaded.headers.get('content-disposition'), /filename\*=UTF-8''guia-prueba\.pdf/);
+  await admin.bytes(`/api/guides/${guide.id}/attachments/${guideAttachment.id}?warehouseId=${wrongWarehouse.id}`, { status: 404 });
+});
+
 test('HTTP collaborator permissions, warehouse scope and action limits cannot be overridden by payload', async () => {
   otherWarehouse = (await moduleAction('warehouses', 'save', { name: 'Almacén restringido', code: 'HTTP-SEC' })).record;
   const readerAccount = { name: 'Ventas lectura', email: 'reader@example.test', password: randomBytes(24).toString('hex'),
@@ -284,6 +317,7 @@ test('HTTP collaborator permissions, warehouse scope and action limits cannot be
   await action({ type: 'saveProduct', product: productInput({ code: 'FORBIDDEN' }) }, 403, reader);
   await reader.request(`/api/state?warehouseId=${otherWarehouse.id}`, { status: 403 });
   await reader.request(`/api/module-report-data?module=sales-detail&branchId=all&warehouseId=all`, { status: 403 });
+  await reader.request(`/api/guides/${guide.id}/attachments?warehouseId=${scope.warehouseId}`, { status: 403 });
   await reader.request('/api/users', { status: 403 });
   await reader.request('/api/export', { status: 403 });
   assert.deepEqual(await state(), before);
@@ -294,6 +328,8 @@ test('HTTP collaborator permissions, warehouse scope and action limits cannot be
 test('HTTP backup preview and restore preserve local accounts and active sessions', async () => {
   const before = await state();
   const snapshot = (await admin.request('/api/export')).body;
+  assert.equal(snapshot.data.guideAttachments.length, 1);
+  assert.equal(snapshot.data.guideAttachments[0].contentBase64, guidePdf.toString('base64'));
   assert.equal(snapshot.data.products.filter(item => !item.system).length, before.products.length);
   assert.doesNotMatch(JSON.stringify(snapshot), /"(?:password_hash|token_hash|restaurant_pin_hash|workshop_pin_hash)"/);
   assert.equal(JSON.stringify(snapshot).includes(account.password), false);
@@ -306,12 +342,19 @@ test('HTTP backup preview and restore preserve local accounts and active session
   };
   const preview = (await admin.request('/api/restore', { method: 'POST', form: restoreForm('preview') })).body;
   assert.equal(preview.summary.counts.products, snapshot.data.products.length);
+  assert.equal(preview.summary.counts.attachments, 1);
   await action({ type: 'saveProduct', product: productInput({ code: 'AFTER-BACKUP' }) });
   assert.equal((await state()).products.length, before.products.length + 1);
+  await admin.request(`/api/guides/${guide.id}/attachments/${guideAttachment.id}?warehouseId=${scope.warehouseId}`, { method: 'DELETE', json: {} });
+  assert.deepEqual((await admin.request(`/api/guides/${guide.id}/attachments?warehouseId=${scope.warehouseId}`)).body.attachments, []);
   await admin.request('/api/restore', { method: 'POST', form: restoreForm('restore') });
   const restored = await state();
   assert.deepEqual(restored.products, before.products);
   assert.deepEqual(restored.sales, before.sales);
+  const restoredAttachments = (await admin.request(`/api/guides/${guide.id}/attachments?warehouseId=${scope.warehouseId}`)).body.attachments;
+  assert.equal(restoredAttachments.length, 1);
+  const restoredFile = await admin.bytes(`/api/guides/${guide.id}/attachments/${restoredAttachments[0].id}?warehouseId=${scope.warehouseId}`);
+  assert.deepEqual(Buffer.from(restoredFile.body), guidePdf);
   assert.equal((await admin.request('/api/session')).body.user.email, account.email);
   await admin.request('/api/logout', { method: 'POST' });
   await admin.request('/api/export', { status: 401 });

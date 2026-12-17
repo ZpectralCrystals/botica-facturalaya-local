@@ -1567,10 +1567,12 @@ Restaurante básico: mesa→cocina→entrega→cobro S/59→anulación; stock 2�
 
 ### Trazabilidad de abonos Hotel/Taller — 16/12
 
-Los pagos de estadía y orden ahora guardan el almacén de su operación en Caja. El consolidado incluye referencia al comprobante cuando existe. Build aprobado; la suite HTTP vigente aprobó 11/11. [Evidencia, regresión y diagrama](PRUEBAS-FUNCIONALES.md#brecha-de-almacén-en-abonos-de-hotel-y-taller--16-de-diciembre). Falta seguir los enlaces desde Caja en navegador.
+Los pagos de estadía y orden ahora guardan el almacén de su operación en Caja. El consolidado incluye referencia al comprobante cuando existe. Build aprobado; la suite HTTP vigente aprobó 12/12. [Evidencia, regresión y diagrama](PRUEBAS-FUNCIONALES.md#brecha-de-almacén-en-abonos-de-hotel-y-taller--16-de-diciembre). Falta seguir los enlaces desde Caja en navegador.
 
 La suite HTTP verifica además consumo tardío de dos repuestos, bloqueo de cambios del presupuesto, deuda antes de entrega, recibo de S/110 y devolución inspeccionada de una unidad al anular, sin duplicarla en una segunda anulación. Stock temporal: 3→1→2. Es evidencia API en base desechable; la UI, devoluciones por lote, garantía, citas y PIN siguen pendientes. [Prueba y diagrama](PRUEBAS-FUNCIONALES.md#taller-consumo-diferido-y-devolución-parcial--16-de-diciembre).
 
 La importación de productos en `/api/actions` también tiene regresión HTTP: una fila duplicada hace rollback del lote completo y auditoría; un lote válido persiste ambas filas. Esto cubre la transacción de backend, no el parseo de archivos ni la vista previa. [Prueba y diagrama](PRUEBAS-FUNCIONALES.md#catálogo-importación-atómica-por-http--16-de-diciembre).
 
 Los reportes consolidados también se recorrieron por HTTP: `sales-detail` devuelve solo las ventas de la sucursal seleccionada; `permanent-inventory` conserva stock total 5 y filtros 3/2 por almacén; un almacén ajeno devuelve 404 y colaborador recibe 403. Exportaciones, períodos, cifras mostradas por UI y presentación permanecen por aceptar. [Prueba y diagrama](PRUEBAS-FUNCIONALES.md#reportes-filtros-de-sucursal-y-almacén--16-de-diciembre).
+
+Los adjuntos de guías cuentan con prueba HTTP de firma PDF, descarga idéntica, aislamiento por almacén y permiso de colaborador. La suite exporta el archivo, lo elimina y verifica que la restauración recupera los mismos bytes desde el respaldo. Esto cubre la API local y SQLite temporal; falta aceptar el control de archivos y la vista de respaldo desde la interfaz. [Prueba y diagrama](PRUEBAS-FUNCIONALES.md#adjuntos-de-guías-permisos-integridad-y-restauración--16-de-diciembre).
