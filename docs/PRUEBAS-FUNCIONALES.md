@@ -1,6 +1,6 @@
 # Pruebas funcionales del clon local
 
-Actualizado: 17 de diciembre de 2026, America/Lima. La aceptación UI Hotel→Caja se completó el 17/12 en instancia temporal. Suites automáticas y regresiones de Taller, importación de catálogo, filtros de reportes y adjuntos/respaldo pasaron el 16/12; compra/nota/abono y exportación UI se completaron el 14/12. Entorno utilizado: macOS, Node.js 26.6.0 y Next.js 16.4.6. El proyecto declara Node.js 24 o posterior; este ciclo no ejecutó el contenedor Docker ni otra versión de Node.
+Actualizado: 17 de diciembre de 2026, America/Lima. Las aceptaciones UI Hotel→Caja y Taller→Caja se completaron el 17/12 en instancias temporales. Suites automáticas y regresiones de Taller, importación de catálogo, filtros de reportes y adjuntos/respaldo pasaron el 16/12; compra/nota/abono y exportación UI se completaron el 14/12. Entorno utilizado: macOS, Node.js 26.6.0 y Next.js 16.4.6. El proyecto declara Node.js 24 o posterior; este ciclo no ejecutó el contenedor Docker ni otra versión de Node.
 
 ## Ejecutar la verificación
 
@@ -100,7 +100,7 @@ La suite HTTP no conduce un navegador. El recorrido UI descrito fue una comproba
 - Variantes de compras: importación UBL/Excel, lotes, notas por otros motivos, notas sin enlace y moneda/tasa distinta de la compra. Los casos PEN con devolución y dos cierres USD indicados abajo ya están comprobados.
 - Restaurante: variantes de combos, Delivery, PIN, abonos y documentos impresos; mesa, cocina, cobro y reverso básicos verificados abajo.
 - Hotel con cancelaciones, salida tardía y distintas tarifas; navegación/búsqueda de Caja por boleta aceptada para el caso básico del 17/12.
-- Taller: consumo/retorno de repuesto, saldo, recibo y reverso tienen una regresión HTTP desechable; siguen pendientes el recorrido UI, lotes FEFO en devolución, garantías, citas, PIN y seguimiento público.
+- Taller: el caso básico UI→Caja (consumo, bloqueo por saldo, abonos, recibo y enlaces de origen) y la regresión HTTP de reverso parcial están aceptados; siguen pendientes lotes FEFO en devolución visual, garantías, citas, PIN y seguimiento público.
 - Importaciones, adjuntos, exportaciones, impresión, reportes con filtros y tamaños móviles.
 - Aceptación de cada rol, sucursal y almacén en las pantallas correspondientes.
 - Cotejo visual y de reglas contra evidencia autorizada del sistema fuente. SUNAT/SIRE, WhatsApp y bancos/billeteras externas quedan [solo mapeados](MAPA-INTEGRACIONES-EXCLUIDAS.md), excluidos del cierre local por instrucción del usuario.
@@ -321,4 +321,28 @@ flowchart LR
   E --> F[2 ingresos: S/20 + S/80]
   F --> G[Origen: Estadía #9]
   G --> H[Ver en Caja: movimiento #11]
+```
+
+### Taller → Caja: entrega y saldo — 17 de diciembre
+
+Aceptación visual con `npm run acceptance:ui` en SQLite temporal. No se consultó ni modificó la base de operación ni Facturalaya. En Configuración de Taller se guardaron serie `OS01`, correlativo inicial 1, consumo de repuestos «Al iniciar reparación» y WhatsApp apagado. Se registró el equipo `UI-WORK-SN-0001`, cliente temporal y la orden `OS01-000001`: problema «No enciende», diagnóstico «Conector de energía dañado», mano de obra S/10 y un repuesto a S/59.
+
+Desde los controles del tablero la orden pasó por Diagnóstico, Repuestos, Aprobación, Reparación y Control. Al iniciar reparación el stock del producto de prueba bajó de 2 a 1. La entrega con saldo S/69 fue rechazada y la orden permaneció en Control. Luego se registraron S/30 por transferencia (`TALLER-UI-30`) y S/39 por tarjeta (`TALLER-UI-39`); el detalle mostró saldo cero y ambos pagos en su historial. La entrega se completó y generó la nota de venta local `NV01-00000001` sin un cobro adicional.
+
+En Caja → Ingresos y egresos se vieron dos movimientos de Taller, S/30 y S/39, con referencias y enlaces `Taller OS01-000001 · NV01-00000001`; los importes coinciden con la nota y los métodos de pago. Dashboard mostró total S/69 y saldo S/0. No se activó WhatsApp, no se imprimió desde el diálogo del navegador y no se inspeccionó devolución por lote, garantía, citas o PIN. Este caso acepta el flujo visual básico y los vínculos Taller/Caja, no las variantes pendientes ni paridad 1:1. Al cerrar, el puerto temporal 59584 quedó cerrado y su directorio SQLite se eliminó; el servidor habitual en 3000 respondió `/health` con HTTP 200.
+
+```mermaid
+flowchart LR
+  A[Configurar serie OS01 y consumo al iniciar] --> B[Registrar equipo UI-WORK-SN-0001]
+  B --> C[Recibir orden OS01-000001: labor S/10 + repuesto S/59]
+  C --> D[Diagnóstico → Repuestos → Aprobación]
+  D --> E[Iniciar reparación: stock 2→1]
+  E --> F[Control / listo para entregar]
+  F --> G{Saldo cero?}
+  G -->|No: bloquear entrega, saldo S/69| H[Abono transferencia S/30]
+  H --> I[Abono tarjeta S/39]
+  I --> J{Saldo cero?}
+  J -->|Sí| K[Entregar y generar NV01-00000001]
+  K --> L[Caja: 2 ingresos S/30 + S/39]
+  L --> M[Enlaces de Caja vuelven a OS01-000001]
 ```
