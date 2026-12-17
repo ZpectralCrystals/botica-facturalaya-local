@@ -346,3 +346,43 @@ flowchart LR
   K --> L[Caja: 2 ingresos S/30 + S/39]
   L --> M[Enlaces de Caja vuelven a OS01-000001]
 ```
+
+### Respaldo y restauración desde Administración — 17 de diciembre
+
+Aceptación UI con el servidor `npm run acceptance:ui` y SQLite temporal. En Administración descargué el JSON v2 (9.009 bytes), con vista previa de 1 producto, 2 movimientos, 7 registros de módulos, 0 ventas y 0 adjuntos. Para probar el regreso al estado capturado sin borrar el entorno, cambié el nombre comercial de `Mi Botica` a `BASE POST BACKUP TEST` y guardé el cambio.
+
+Seleccioné el archivo desde el control de Restaurar respaldo, confirmé las cantidades de la vista previa y escribí `RESTAURAR`. La interfaz anunció la restauración y la copia privada previa `restore-backups/before-restore-…json`. Después de recargar, el nombre volvió a `Mi Botica`; Inventario volvió a mostrar `Producto compras UI` con stock 2 y la sesión `Aceptación UI` siguió activa. Esto comprueba restauración de configuración, producto, stock y acceso administrativo en este caso básico. Ese JSON no tenía adjuntos; la cobertura visual con uno se documenta en la subsección siguiente, además de la restauración HTTP byte a byte ya comprobada.
+
+Se cerró el servidor temporal en el puerto 61633, se eliminó su directorio SQLite y se quitó el JSON descargado de `Downloads`. El servidor habitual en 3000 permaneció aparte y `/health` respondió `{"status":"ok"}`. Este primer caso no incluía adjuntos; la prueba UI con un adjunto se documenta a continuación.
+
+```mermaid
+flowchart LR
+  A[Base temporal: producto stock 2] --> B[Descargar respaldo JSON v2]
+  B --> C[Cambiar nombre comercial y guardar]
+  C --> D[Elegir respaldo y revisar conteos]
+  D --> E[Escribir RESTAURAR y reemplazar datos operativos]
+  E --> F[Guardar copia privada previa junto a SQLite]
+  E --> G[Recargar: nombre Mi Botica y producto stock 2]
+  G --> H[Sesión de administrador continúa activa]
+  I[Adjuntos: 0 en este archivo] -.-> J[Prueba UI complementaria con adjunto]
+```
+
+### Respaldo UI con adjunto de guía — 17 de diciembre
+
+En otra instalación temporal se creó `GRL-00000001` como borrador local, sin productos y sin preparar traslado. Se adjuntó el PDF sintético `botica-backup-attachment-test.pdf` (602 bytes). Desde Administración se exportó el JSON v2 de 10.931 bytes; la vista previa informó 1 producto, 2 movimientos, 8 registros de módulos y 1 adjunto. Se retiró el archivo desde Editar guía y se guardó el borrador. Después se cargó el respaldo desde la misma interfaz, se revisaron los conteos y se confirmó `RESTAURAR`.
+
+Tras la recarga, `GRL-00000001` volvió a mostrar el enlace del documento. Se descargó el archivo desde el detalle y su SHA-256 (`fc622aa1cc1a787faba9c1180d8a40569df6040d8590ae8aa4f7e672eb9b6c08`) coincidió con el PDF original. La sesión local `Aceptación UI` siguió activa y el borrador no movió stock. La UI informó que guardó una copia privada antes de restaurar. Se cerró el servidor de prueba en el puerto 61763, desapareció su directorio temporal, el puerto quedó sin listener y `/health` del servidor habitual en 3000 respondió HTTP 200.
+
+```mermaid
+flowchart LR
+  A[Crear guía local en borrador] --> B[Adjuntar PDF sintético de 602 bytes]
+  B --> C[Exportar JSON v2: 1 adjunto]
+  C --> D[Retirar PDF desde Editar guía y guardar]
+  D --> E[Elegir respaldo y revisar conteos]
+  E --> F[Confirmar RESTAURAR]
+  F --> G[UI guarda copia privada previa]
+  F --> H[Recargar: guía y enlace PDF reaparecen]
+  H --> I[Descargar PDF restaurado]
+  I --> J[SHA-256 coincide con el original]
+  K[Guía sigue en borrador] --> L[No se prepara traslado ni cambia stock]
+```

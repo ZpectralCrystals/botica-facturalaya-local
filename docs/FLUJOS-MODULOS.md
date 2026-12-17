@@ -1577,7 +1577,7 @@ Los módulos locales ya tienen acciones y validaciones descritas arriba; estos p
 - Se corrigió la selección de proveedor que desaparecía del selector y bloqueaba guardar. El build posterior pasó `npm run check`; el 14/12 se probó selección por lista en compra y por RUC completo en nota.
 - Compra PEN por S/40 → recepción de dos unidades → devolución de una mediante nota S/20 → abono S/10, además de S/10 iniciales. Saldo final cero, stock 2→4→3, dos egresos en Caja y Kardex con salida valorizada al costo promedio S/28,50. Excel descargado y leído con una fila coincidente.
 - `npm run acceptance:ui` ofrece un entorno efímero con fixtures por API, credenciales aleatorias y cierre/eliminación en 60 minutos o `Ctrl+C`. No es una suite E2E ni usa la base operativa.
-- [Evidencia detallada](PRUEBAS-FUNCIONALES.md#recorridos-adicionales-de-compras). Siguiente aceptación UI: Restaurante, según [CONTINUIDAD.md](CONTINUIDAD.md).
+- [Evidencia detallada](PRUEBAS-FUNCIONALES.md#recorridos-adicionales-de-compras). En ese seguimiento la próxima aceptación UI prevista era Restaurante; las aceptaciones posteriores figuran al final de este documento y en [CONTINUIDAD.md](CONTINUIDAD.md).
 
 Para encender, respaldar y restaurar la aplicación, sigue [COMO-LEVANTAR.md](../COMO-LEVANTAR.md).
 
@@ -1597,4 +1597,20 @@ La importación de productos en `/api/actions` también tiene regresión HTTP: u
 
 Los reportes consolidados también se recorrieron por HTTP: `sales-detail` devuelve solo las ventas de la sucursal seleccionada; `permanent-inventory` conserva stock total 5 y filtros 3/2 por almacén; un almacén ajeno devuelve 404 y colaborador recibe 403. Exportaciones, períodos, cifras mostradas por UI y presentación permanecen por aceptar. [Prueba y diagrama](PRUEBAS-FUNCIONALES.md#reportes-filtros-de-sucursal-y-almacén--16-de-diciembre).
 
-Los adjuntos de guías cuentan con prueba HTTP de firma PDF, descarga idéntica, aislamiento por almacén y permiso de colaborador. La suite exporta el archivo, lo elimina y verifica que la restauración recupera los mismos bytes desde el respaldo. Esto cubre la API local y SQLite temporal; falta aceptar el control de archivos y la vista de respaldo desde la interfaz. [Prueba y diagrama](PRUEBAS-FUNCIONALES.md#adjuntos-de-guías-permisos-integridad-y-restauración--16-de-diciembre).
+Los adjuntos de guías cuentan con prueba HTTP de firma PDF, descarga idéntica, aislamiento por almacén y permiso de colaborador. La suite exporta el archivo, lo elimina y verifica que la restauración recupera los mismos bytes desde el respaldo. Además, la UI de Administración exportó un JSON con un PDF de guía, mostró el conteo de un adjunto, restauró el respaldo después de retirar el archivo y volvió a ofrecerlo en el detalle. El SHA-256 del PDF descargado coincidió con el original. Las pruebas usaron SQLite temporal; no prepararon guía ni movieron stock. [Prueba y diagrama de adjuntos](PRUEBAS-FUNCIONALES.md#adjuntos-de-guías-permisos-integridad-y-restauración--16-de-diciembre) · [respaldo UI](PRUEBAS-FUNCIONALES.md#respaldo-y-restauración-desde-administración--17-de-diciembre).
+
+### Respaldo desde Administración UI — 17/12/2026
+
+El primer JSON de prueba v2 pesó 9.009 bytes y mostró 1 producto, 2 movimientos, 7 registros de módulos y cero adjuntos. Cambiar el nombre comercial después de descargar y restaurar devolvió `Mi Botica`, producto con stock 2 y sesión activa. En una instancia separada, se adjuntó un PDF sintético de 602 bytes al borrador `GRL-00000001` y se exportó otro JSON v2 de 10.931 bytes; la vista previa informó 1 producto, 2 movimientos, 8 registros de módulos y 1 adjunto. Se retiró el PDF desde la UI, se restauró el respaldo y el enlace volvió a aparecer. El archivo descargado tiene SHA-256 `fc622aa1cc1a787faba9c1180d8a40569df6040d8590ae8aa4f7e672eb9b6c08`, igual al original. La interfaz indicó una copia privada previa y conservó la sesión local. El borrador quedó sin preparar y sin movimiento de stock. Los directorios temporales y archivos descargados se eliminaron.
+
+```mermaid
+flowchart LR
+  A[Descargar JSON v2] --> B[Cambiar nombre comercial después del respaldo]
+  B --> C[Elegir archivo y revisar conteos]
+  C --> D[Confirmar escribiendo RESTAURAR]
+  D --> E[Crear copia privada antes de reemplazar]
+  D --> F[Restaurar Mi Botica y producto con stock 2]
+  F --> G[Recargar y comprobar sesión local activa]
+  H[Respaldo sin adjuntos en caso básico] -.-> I[Variante separada: PDF restaurado byte a byte]
+  I --> J[Hash original igual al descargado]
+```
