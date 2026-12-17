@@ -1,6 +1,6 @@
 # Continuidad del cierre local
 
-Actualizado: 16 de diciembre de 2026, America/Lima.
+Actualizado: 17 de diciembre de 2026, America/Lima.
 
 ## Objetivo y estado
 
@@ -25,13 +25,13 @@ La tarea `Avanzar clon Facturalaya` mantiene una sola programación cada 5 horas
 
 El 16/12 se corrigió la pérdida de `warehouseId` en abonos de Hotel/Taller y se añadió la referencia del comprobante local al origen de Caja. Antes, la API y búsqueda no podían resolver bien el almacén al faltar el dato en movimiento/origen. `npm test` 34/34, `npm run check` aprobado y `npm run test:http` 12/12. La prueba HTTP de Taller ahora crea una orden con dos repuestos, conserva stock hasta iniciar reparación, impide modificar cantidades después del consumo, exige saldo total, crea recibo y permite devolver solo una unidad inspeccionada al anular; segundo intento no duplica stock. También se verificaron la importación atómica, reportes multi-sucursal/almacén, archivo PDF de guía y su recuperación tras borrarlo antes de restaurar el respaldo. Evidencia y diagramas en [Adjuntos de guía](PRUEBAS-FUNCIONALES.md#adjuntos-de-guías-permisos-integridad-y-restauración--16-de-diciembre), [Reportes](PRUEBAS-FUNCIONALES.md#reportes-filtros-de-sucursal-y-almacén--16-de-diciembre) y [Taller](PRUEBAS-FUNCIONALES.md#taller-consumo-diferido-y-devolución-parcial--16-de-diciembre).
 
-La prueba de Caja de Hotel por interfaz sigue pendiente: en esta ejecución el acceso de navegador devolvió `Local browser access is unavailable for this chat`, así que no se afirmó ese recorrido. Los filtros de sucursal/almacén de dos reportes ya tienen cobertura HTTP, pero faltan exportaciones y filtros de período con cifras de control. Siguiente aceptación visual: abrir Caja en la instancia temporal y buscar/seguir los movimientos por `B001-00000001`; luego continuar Taller, impresión y variantes. Entre tanto se puede seguir cerrando brechas API desechables. La auditoría global sigue abierta.
+El 16/12 no se pudo inspeccionar Caja por UI porque CUA estaba sin acceso; ese límite quedó resuelto el 17/12 en una instancia temporal. La búsqueda `B001-00000001` encontró dos ingresos Hotel por S/100; ambos enlazaron a Estadía #9 y el detalle volvió a cada movimiento. Se comprobó recibo `B001-00000001`, saldo cero y habitación en Limpieza. [Prueba y diagrama UI](PRUEBAS-FUNCIONALES.md#hotel--caja-búsqueda-y-navegación-bidireccional--17-de-diciembre). No usó el servidor ni la base operativa. Los filtros de dos reportes tienen cobertura HTTP; exportaciones y períodos siguen pendientes. Siguiente aceptación visual: Taller, impresión/variantes de Restaurante y Hotel, luego respaldo desde UI. El cierre global continúa abierto.
 
 Restaurante básico ya completado por UI: configuración, mesa, pedido, etapas por plato, entrega, cobro S/59, comprobante, anulación, Caja +59/-59 y stock 2→1→2. Corregidos número diario del aviso, desborde de botones y enlace al comprobante. `npm run check` aprobado el 14/12. Impresión sigue pendiente por límite observado al inspeccionar el diálogo del navegador interno; no marcarla como aceptada.
 
 Hotel básico también completado por UI: habitación, reserva S/100 con adelanto S/20, check-in, rechazo de salida con deuda, alta y cargo de servicio S/20, abonos S/40 y S/60, check-out, boleta S/120 con pagos originales, limpieza y liberación. [Evidencias y diagramas](PRUEBAS-FUNCIONALES.md#restaurante-y-hotel--aceptación-ui-del-14-de-diciembre).
 
-**Punto pendiente exacto:** Caja mostraba cuatro ingresos S/179 (Restaurante S/59 + Hotel S/120), pero buscar `B001-00000001` no encontró movimientos. La API ahora conserva almacén y expone referencia/origen en cada abono; regresión HTTP aprobada. Falta verificar búsqueda, conteo y enlace desde la interfaz. El acceso de navegador no estuvo disponible en la ejecución del 16/12. Preparar una estadía pagada por API en una base nueva y comprobar solo Caja UI, sin repetir altas anteriores ni confundir búsqueda con falta de pago.
+**Punto exacto verificado:** el recorrido Hotel→Caja ahora comprobó búsqueda, suma, origen y enlaces en ambos sentidos desde controles visibles. Cuenta efímera `Aceptación UI`; habitación `UI-CONT-101`; estadía #9; abono de S/80 con referencia `CIERRE-CAJA-UI`; adelanto S/20; boleta `B001-00000001`; saldo cero. El movimiento #11 volvió a Hotel y el detalle expuso el enlace inverso a Caja. El servidor temporal se detuvo y eliminó al terminar; la instancia permanente del puerto 3000 quedó activa.
 
 Después continuar Taller desde controles visibles:
 
@@ -49,7 +49,7 @@ La suite HTTP ya cubre casos básicos; no basta volver a ejecutarla para aceptar
 | Prioridad | Grupo | Pendiente concreto | Criterio de aceptación |
 |---|---|---|---|
 | 1 | Restaurante | Impresión y variantes de combo, Delivery, PIN y abonos; básico UI aprobado | Estados, suma, stock, Caja y reverso consistentes; controles operables |
-| 2 | Hotel | Enlaces/búsqueda de Caja y stock de servicios; luego cancelaciones y variantes. Básico UI aprobado | No sale con deuda; cobros y recibo enlazados sin duplicación |
+| 2 | Hotel | Búsqueda y enlaces Caja↔Hotel aprobados por UI; falta stock de servicios, cancelaciones y variantes | No sale con deuda; cobros y recibo enlazados sin duplicación |
 | 3 | Taller | Caso API cubre serie, diagnóstico, aprobación, repuesto, cobro, entrega y reverso parcial; falta UI y lotes/garantía/citas/PIN | Controles operables; permisos, consumo, trazabilidad y recibo coinciden |
 | 4 | Permisos | Colaborador, solo lectura, sucursal/almacén ajenos y enlaces directos | UI y API coinciden; no exponen datos o acciones fuera del alcance |
 | 5 | Importación y adjuntos | Compras UBL/Excel, catálogo CSV/XLSX, lotes, archivos inválidos | Vista previa fiel, rechazo sin mutaciones, confirmación única, archivo exportado legible |

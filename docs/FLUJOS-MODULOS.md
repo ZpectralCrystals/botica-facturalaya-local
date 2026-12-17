@@ -1562,12 +1562,12 @@ Para encender, respaldar y restaurar la aplicación, sigue [COMO-LEVANTAR.md](..
 
 ### Aceptación adicional de Restaurante y Hotel — 14/12, documentada 15/12
 
-Restaurante básico: mesa→cocina→entrega→cobro S/59→anulación; stock 2→1→2 y Caja +59/-59. Hotel básico: reserva→check-in→cargo de servicio→abonos→check-out→limpieza; total S/120, tres pagos originales, saldo cero. Evidencias, diagramas, preparación y límites en [Pruebas funcionales](PRUEBAS-FUNCIONALES.md#restaurante-y-hotel--aceptación-ui-del-14-de-diciembre). Impresión, variantes y enlace/búsqueda de Caja por comprobante del Hotel siguen pendientes; no implica aceptación global ni 1:1.
+Restaurante básico: mesa→cocina→entrega→cobro S/59→anulación; stock 2→1→2 y Caja +59/-59. Hotel básico: reserva→check-in→cargo de servicio→abonos→check-out→limpieza; total S/120, tres pagos originales, saldo cero. Evidencias, diagramas, preparación y límites en [Pruebas funcionales](PRUEBAS-FUNCIONALES.md#restaurante-y-hotel--aceptación-ui-del-14-de-diciembre). La búsqueda/enlace de Caja Hotel se aceptó en seguimiento separado el 17/12. Impresión y variantes siguen pendientes; no implica aceptación global ni 1:1.
 
 
 ### Trazabilidad de abonos Hotel/Taller — 16/12
 
-Los pagos de estadía y orden ahora guardan el almacén de su operación en Caja. El consolidado incluye referencia al comprobante cuando existe. Build aprobado; la suite HTTP vigente aprobó 12/12. [Evidencia, regresión y diagrama](PRUEBAS-FUNCIONALES.md#brecha-de-almacén-en-abonos-de-hotel-y-taller--16-de-diciembre). Falta seguir los enlaces desde Caja en navegador.
+Los pagos de estadía y orden ahora guardan el almacén de su operación en Caja. El consolidado incluye referencia al comprobante cuando existe. Build aprobado; la suite HTTP vigente aprobó 12/12. La búsqueda por boleta y navegación Caja↔Hotel se aceptaron por UI el 17/12 en base temporal; Caja/Taller sigue sin recorrido visual. [Evidencia, regresión y diagrama](PRUEBAS-FUNCIONALES.md#brecha-de-almacén-en-abonos-de-hotel-y-taller--16-de-diciembre) · [seguimiento UI](PRUEBAS-FUNCIONALES.md#hotel--caja-búsqueda-y-navegación-bidireccional--17-de-diciembre).
 
 La suite HTTP verifica además consumo tardío de dos repuestos, bloqueo de cambios del presupuesto, deuda antes de entrega, recibo de S/110 y devolución inspeccionada de una unidad al anular, sin duplicarla en una segunda anulación. Stock temporal: 3→1→2. Es evidencia API en base desechable; la UI, devoluciones por lote, garantía, citas y PIN siguen pendientes. [Prueba y diagrama](PRUEBAS-FUNCIONALES.md#taller-consumo-diferido-y-devolución-parcial--16-de-diciembre).
 

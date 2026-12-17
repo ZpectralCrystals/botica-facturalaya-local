@@ -1,6 +1,6 @@
 # Pruebas funcionales del clon local
 
-Actualizado: 16 de diciembre de 2026, America/Lima. Suites automáticas y regresiones de repuestos de Taller, importación de catálogo, filtros de reportes y adjuntos/respaldo ejecutadas el 16/12; recorridos de compra/nota/abono y exportación UI completados el 14/12. Entorno utilizado: macOS, Node.js 26.6.0 y Next.js 16.4.6. El proyecto declara Node.js 24 o posterior; este ciclo no ejecutó el contenedor Docker ni otra versión de Node.
+Actualizado: 17 de diciembre de 2026, America/Lima. La aceptación UI Hotel→Caja se completó el 17/12 en instancia temporal. Suites automáticas y regresiones de Taller, importación de catálogo, filtros de reportes y adjuntos/respaldo pasaron el 16/12; compra/nota/abono y exportación UI se completaron el 14/12. Entorno utilizado: macOS, Node.js 26.6.0 y Next.js 16.4.6. El proyecto declara Node.js 24 o posterior; este ciclo no ejecutó el contenedor Docker ni otra versión de Node.
 
 ## Ejecutar la verificación
 
@@ -99,7 +99,7 @@ La suite HTTP no conduce un navegador. El recorrido UI descrito fue una comproba
 
 - Variantes de compras: importación UBL/Excel, lotes, notas por otros motivos, notas sin enlace y moneda/tasa distinta de la compra. Los casos PEN con devolución y dos cierres USD indicados abajo ya están comprobados.
 - Restaurante: variantes de combos, Delivery, PIN, abonos y documentos impresos; mesa, cocina, cobro y reverso básicos verificados abajo.
-- Hotel con cancelaciones, salida tardía y distintas tarifas; navegación/búsqueda de movimientos desde Caja por comprobante aún pendiente en UI.
+- Hotel con cancelaciones, salida tardía y distintas tarifas; navegación/búsqueda de Caja por boleta aceptada para el caso básico del 17/12.
 - Taller: consumo/retorno de repuesto, saldo, recibo y reverso tienen una regresión HTTP desechable; siguen pendientes el recorrido UI, lotes FEFO en devolución, garantías, citas, PIN y seguimiento público.
 - Importaciones, adjuntos, exportaciones, impresión, reportes con filtros y tamaños móviles.
 - Aceptación de cada rol, sucursal y almacén en las pantallas correspondientes.
@@ -283,7 +283,7 @@ flowchart LR
 7. Confirmar check-out: estadías abiertas 0 y habitación en Limpieza. Pulsar «Limpieza terminada»: habitación Libre.
 8. Historial muestra estadía Finalizada, total S/120, saldo cero y vínculo a `B001-00000001`.
 9. Recibo incluye hospedaje S/100 + lavandería S/20 y los tres pagos originales S/20, S/40 y S/60; pagado S/120, saldo cero.
-10. Resumen de Caja muestra cuatro ingresos que suman S/179: incluye S/59 del pedido anterior y S/120 de Hotel. Buscar `B001-00000001` en movimientos no devuelve filas; falta comprobar la búsqueda y enlaces por origen de estadía. No se afirma todavía esa navegación completa.
+10. Resumen de Caja muestra cuatro ingresos que suman S/179: incluye S/59 del pedido anterior y S/120 de Hotel. El 16/12 la consulta por `B001-00000001` no devolvió filas en el recorrido manual y quedó pendiente verificar. El seguimiento visual del 17/12 en una base distinta sí encontró los movimientos, comprobó el origen y recorrió los enlaces en ambos sentidos (detalle siguiente).
 
 ![Salida rechazada con deuda](verification/2026-12-14-ui/hotel-salida-con-deuda.jpg)
 
@@ -302,4 +302,23 @@ flowchart TD
   H --> I[Limpieza terminada: libre]
 ```
 
-Quedan por verificar detalle/enlaces de Caja de la estadía, ausencia de movimientos de stock por servicios, cancelaciones, tarifas alternativas, salida tardía, configuración/plano, turnos y permisos. Este circuito acepta el caso básico, no todo Hotel ni equivalencia 1:1.
+Quedan por verificar ausencia de movimientos de stock por servicios, cancelaciones, tarifas alternativas, salida tardía, configuración/plano, turnos y permisos. Este circuito acepta el caso básico, no todo Hotel ni equivalencia 1:1.
+
+### Hotel → Caja: búsqueda y navegación bidireccional — 17 de diciembre
+
+Aceptación visual en `npm run acceptance:ui`, cuya base SQLite, cuenta y catálogo son desechables. Desde la recepción se creó la habitación `UI-CONT-101` a S/100, una reserva con adelanto S/20, check-in y un abono de S/80 por tarjeta con referencia `CIERRE-CAJA-UI`. El check-out cerró la estadía y creó la boleta local `B001-00000001`; saldo final S/0 y habitación en Limpieza. El producto de prueba y dos compras USD los preparó el script, pero no participaron en este caso Hotel.
+
+En Caja, la búsqueda `B001-00000001` conservó dos ingresos vinculados y S/100 total: S/20 efectivo + S/80 tarjeta. En la tabla «Ingresos y egresos» ambos mostraron origen `Estadía #9 · B001-00000001`. Abrir el origen mostró estadía Finalizada, huésped, fechas, boleta, total/pagado S/100, saldo cero e historial de pagos; el enlace «Ver en Caja» del abono S/80 volvió al movimiento 11 con su fecha, importe, medio y referencia exactos. No hubo cargos por servicio ni movimientos de stock en este recorrido.
+
+La prueba cubre la búsqueda y los enlaces de Hotel/Caja en navegador con datos efímeros; no equivale a cotejo con la pantalla fuente ni acepta cancelaciones u otras variantes. Se cerró el servidor temporal con `Ctrl+C`; la instancia principal continúa aparte.
+
+```mermaid
+flowchart LR
+  A[Reserva: adelanto S/20] --> B[Check-in]
+  B --> C[Abono S/80 por tarjeta]
+  C --> D[Check-out: boleta B001-00000001, saldo 0]
+  D --> E[Buscar boleta en Caja]
+  E --> F[2 ingresos: S/20 + S/80]
+  F --> G[Origen: Estadía #9]
+  G --> H[Ver en Caja: movimiento #11]
+```
