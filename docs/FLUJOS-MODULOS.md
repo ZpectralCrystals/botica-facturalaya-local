@@ -1619,7 +1619,11 @@ flowchart LR
 
 Aceptación UI en SQLite temporal. Se activaron Delivery, seguimiento, canal Web y envío a cargo del restaurante. El pedido #1 cobró en efectivo al pedir: producto S/59 + envío S/5, total S/64; el comprobante local `NV01-00000001` mostró ambos renglones, pagado S/64 y saldo cero. Inventario bajó de 2 a 1 y Caja registró un ingreso efectivo enlazado a la venta.
 
-La anulación desde Pedidos marcó la nota y el pedido como anulados, restauró una unidad y creó un egreso de Caja S/64 enlazado a la anulación. Kardex mostró salida por venta con saldo 1 y entrada por anulación con saldo 2. El resumen de documentos excluyó la nota anulada. Seguimiento se dejó activado en configuración, pero no se avanzó el pedido a «En camino»; tampoco se imprimieron comanda/precuenta. La aceptación no cubre esos estados ni el cotejo 1:1.
+La anulación desde Pedidos marcó la nota y el pedido como anulados, restauró una unidad y creó un egreso de Caja S/64 enlazado a la anulación. Kardex mostró salida por venta con saldo 1 y entrada por anulación con saldo 2. El resumen de documentos excluyó la nota anulada. Esta instancia no avanzó el pedido ni imprimió.
+
+En una segunda SQLite temporal se validó por UI el ciclo completo: Preparando→Listo con «Marcar listo»→Para entregar→En camino con «Enviar con repartidor»→Entregado con «Cerrar entrega». Los contadores reflejaron En camino 1→0 y Hoy 1; el detalle conservó dirección, canal, importe cobrado S/59 y enlace al comprobante local #1. El servidor del puerto 64027 se cerró, se eliminó su carpeta temporal y `/health` del servidor habitual respondió 200. No se modificó `.data`.
+
+La impresión sigue sin aceptación: «Imprimir pedido» fue visible en el detalle, pero el clic no produjo una vista o artefacto verificable. Quedan pendientes impresión de pedido, comanda por estación y precuenta, además del cotejo 1:1.
 
 ```mermaid
 flowchart LR
@@ -1631,5 +1635,6 @@ flowchart LR
   F --> G[Nota Anulada y documento fuera del resumen]
   F --> H[Stock 1→2 por devolución de inventario]
   F --> I[Caja -S/64 enlazada a la anulación]
-  J[En camino y documentos impresos] -.-> K[Pendiente]
+  J[Preparando → Listo → En camino → Entregado] --> K[Estados aceptados en segunda SQLite temporal]
+  L[Impresión: pedido, comanda y precuenta] -.-> M[Pendiente]
 ```

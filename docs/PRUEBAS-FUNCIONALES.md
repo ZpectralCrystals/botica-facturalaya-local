@@ -98,7 +98,7 @@ flowchart LR
 La suite HTTP no conduce un navegador. El recorrido UI descrito fue una comprobación puntual, no una suite E2E reproducible en CI ni una certificación de las 58 pantallas.
 
 - Variantes de compras: importación UBL/Excel, lotes, notas por otros motivos, notas sin enlace y moneda/tasa distinta de la compra. Los casos PEN con devolución y dos cierres USD indicados abajo ya están comprobados.
-- Restaurante: Delivery con envío cobrado por el restaurante, canal Web, cobro en efectivo, anulación enlazada a Caja y reposición de stock aceptados por UI; faltan combos, PIN, abonos y documentos impresos. El avance básico de mesa/cocina también está verificado abajo.
+- Restaurante: Delivery con envío cobrado por el restaurante, canal Web, cobro en efectivo, anulación enlazada a Caja y reposición de stock aceptados por UI. En una segunda base temporal también se recorrió el seguimiento completo Preparando→Listo→En camino→Entregado. Faltan combos, PIN, abonos y aceptación de documentos impresos. El avance básico de mesa/cocina también está verificado abajo.
 - Hotel con cancelaciones, salida tardía y distintas tarifas; navegación/búsqueda de Caja por boleta aceptada para el caso básico del 17/12.
 - Taller: el caso básico UI→Caja (consumo, bloqueo por saldo, abonos, recibo y enlaces de origen) y la regresión HTTP de reverso parcial están aceptados; siguen pendientes lotes FEFO en devolución visual, garantías, citas, PIN y seguimiento público.
 - Importaciones, adjuntos, exportaciones, impresión, reportes con filtros y tamaños móviles.
@@ -192,7 +192,7 @@ flowchart LR
   I --> J[Stock vuelve a 2]
 ```
 
-**Impresión pendiente:** en una instancia anterior del 14/12, «Imprimir precuenta» invocó `window.print`; el navegador interno quedó sin permitir inspeccionar el diálogo. Se recuperó con una pestaña nueva del mismo navegador. No se acepta impresión ni se atribuye el bloqueo a un defecto de la aplicación sin evidencia adicional. En esa fecha quedaban variantes de combos, Delivery, PIN, abonos, móvil y comprobación de los documentos impresos; el flujo Delivery se aceptó el 17/12 y se documenta al final.
+**Impresión pendiente:** en una instancia anterior del 14/12, «Imprimir precuenta» invocó `window.print`; el navegador interno quedó sin permitir inspeccionar el diálogo. En el caso Delivery del 17/12, «Imprimir pedido» permaneció visible, pero el clic no produjo una salida o vista de impresión verificable; no se atribuye el límite a un defecto sin evidencia adicional. No se acepta impresión. El flujo de estados Delivery se aceptó el 17/12 y se documenta al final.
 
 ### Brecha de almacén en abonos de Hotel y Taller — 16 de diciembre
 
@@ -391,7 +391,11 @@ flowchart LR
 
 En una instancia `npm run acceptance:ui` con SQLite temporal se activó Delivery, seguimiento, cobro del envío por el restaurante y canales locales; la pantalla confirmó que la configuración quedó guardada. Se generó un pedido a nombre de `Cliente UI temporal Delivery`, canal `Web de la tienda`, con una unidad de `Producto compras UI` (S/59) y S/5 de envío. El total fue S/64, cobrado en efectivo al pedir. El detalle mostró el pedido #1 en Preparando, dirección, canal, responsable del envío y enlace a `NV01-00000001`; el comprobante separó producto S/59 y envío S/5, registró pagado S/64 y saldo cero.
 
-La venta bajó stock de 2 a 1. En Caja se vio un ingreso S/64 por `Cobro al emitir · venta NV01-00000001`, enlazado al comprobante. Al anular el pedido, la UI mostró estado Cancelada y confirmó que comprobante, inventario y Caja quedaron coordinados. El documento pasó a Anulado; Caja añadió egreso de devolución S/64, enlazado a `Anulación NV01-00000001`. En Kardex se observaron la salida de venta de 1 unidad (saldo 1) y el ingreso por anulación de 1 (saldo 2). El resumen de comprobantes anulados quedó en S/0. Este recorrido no avanzó el pedido a «En camino» ni imprimió comanda/precuenta; esos pasos permanecen pendientes.
+La venta bajó stock de 2 a 1. En Caja se vio un ingreso S/64 por `Cobro al emitir · venta NV01-00000001`, enlazado al comprobante. Al anular el pedido, la UI mostró estado Cancelada y confirmó que comprobante, inventario y Caja quedaron coordinados. El documento pasó a Anulado; Caja añadió egreso de devolución S/64, enlazado a `Anulación NV01-00000001`. En Kardex se observaron la salida de venta de 1 unidad (saldo 1) y el ingreso por anulación de 1 (saldo 2). El resumen de comprobantes anulados quedó en S/0.
+
+En una segunda instancia `npm run acceptance:ui`, con otra SQLite temporal, se verificó el avance de un pedido Delivery cobrado localmente por S/59: Preparando→Listo mediante «Marcar listo»→Para entregar→En camino mediante «Enviar con repartidor»→Entregado mediante «Cerrar entrega». Los contadores de «En camino» bajaron de 1 a 0 y el pedido apareció en «Hoy 1» con estado Entregado. El detalle conservó dirección, canal Directo, total S/59 y vínculo a comprobante local #1. Se cerró la instancia del puerto 64027, se eliminó su carpeta y la instalación habitual respondió HTTP 200 en `/health`; no se tocó `.data`.
+
+En esa segunda instancia se inspeccionó «Imprimir pedido»: el control apareció en el detalle, pero el clic no produjo una vista ni artefacto de impresión verificable. La aceptación de impresión (pedido, comanda por estación y precuenta) sigue pendiente, igual que el cotejo 1:1.
 
 Se cerró el servidor temporal del puerto 63784, se eliminó su carpeta y se verificó que no quedara listener; `/health` del servidor habitual en 3000 respondió 200. No se tocó la base `.data`.
 
@@ -406,5 +410,7 @@ flowchart LR
   G --> H[Comprobante Anulado]
   G --> I[Stock 1 → 2 en Kardex]
   G --> J[Caja: egreso de devolución S/64 enlazado]
-  K[Seguimiento En camino e impresión] -.-> L[Pendiente de aceptación]
+  D --> K[Seguimiento: Preparando → Listo → En camino → Entregado]
+  K -.-> L[Estados aceptados en segunda SQLite temporal]
+  M[Impresión de pedido, comanda y precuenta] -.-> N[Pendiente de aceptación]
 ```
