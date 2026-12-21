@@ -334,23 +334,36 @@
 .spec-daily-preview li { display: flex; justify-content: space-between; gap: 8px; border-top: 1px solid #e9ebf1; padding-top: 5px; color: #6f7482; font-size: 10px; }
 .spec-daily-preview li strong { color: #424858; }
 .spec-restaurant-prebill { display: none; }
+.spec-print-preview { display: grid; gap: 12px; border: 1px solid #d9dce6; border-radius: 8px; padding: 14px; background: #fafbff; }
+.spec-print-preview > h3 { margin: 0; font-size: 14px; }
+.spec-print-preview .spec-station-tickets, .spec-print-preview .spec-restaurant-prebill { display: block; }
+.spec-restaurant-order-sheet, .spec-print-preview .spec-station-ticket, .spec-print-preview .spec-restaurant-prebill { background: white; color: #171717; padding: 12px; border: 1px solid #ddd; font: 12px/1.45 Arial, sans-serif; }
+.spec-restaurant-order-sheet > header, .spec-restaurant-order-sheet li { display: flex; justify-content: space-between; gap: 10px; }
+.spec-restaurant-order-sheet > header { border-bottom: 1px dashed #777; }
+.spec-restaurant-order-sheet h2, .spec-restaurant-order-sheet p { margin: 5px 0; }
+.spec-restaurant-order-sheet ul { margin: 10px 0; padding: 0; list-style: none; }
+.spec-restaurant-order-sheet li { border-bottom: 1px dotted #bbb; padding: 4px 0; }
+.spec-print-preview-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 @media (max-width: 860px) {
   .spec-pos { grid-template-columns: minmax(0, 1fr); }
   .spec-cart { position: static; }
 }
 
 @media print {
-  body:has(.spec-order-print[open]) * { visibility: hidden !important; }
-  body:has(.spec-order-print[open]) .spec-order-print,
-  body:has(.spec-order-print[open]) .spec-order-print * { visibility: visible !important; }
-  .spec-order-print[open] { position: fixed; inset: 0; width: 100%; max-width: none; max-height: none; margin: 0; border: 0; border-radius: 0; box-shadow: none; overflow: visible; }
-  .spec-order-print::backdrop { display: none; }
-  .spec-order-print > header button, .spec-order-print > footer { display: none !important; }
+  body:has(.spec-order-print-active[open]) * { visibility: hidden !important; }
+  body:has(.spec-order-print-active[open]) .spec-order-print-active,
+  body:has(.spec-order-print-active[open]) .spec-order-print-active .spec-print-preview,
+  body:has(.spec-order-print-active[open]) .spec-order-print-active .spec-print-preview * { visibility: visible !important; }
+  .spec-order-print-active[open] { position: absolute; inset: 0 auto auto 0; transform: none; width: 100%; max-width: none; max-height: none; margin: 0; border: 0; border-radius: 0; box-shadow: none; overflow: visible; }
+  .spec-order-print-active::backdrop { display: none; }
+  .spec-order-print-active > header, .spec-order-print-active > footer, .spec-order-print-active .spec-dialog-body > :not(.spec-print-preview), .spec-order-print-active .spec-print-preview > h3, .spec-order-print-active .spec-print-preview-actions { display: none !important; }
+  .spec-order-print-active .spec-dialog-body, .spec-order-print-active .spec-print-preview { display: block; padding: 0; margin: 0; border: 0; background: white; }
+  .spec-print-preview .spec-restaurant-order-sheet, .spec-print-preview .spec-station-ticket, .spec-print-preview .spec-restaurant-prebill { border: 0; padding: 0; }
   .spec-order-station, .spec-order-footer { color: #25283a !important; font-size: 12px !important; }
   .spec-order-footer { border-top: 1px dashed #bbb; padding-top: 10px; text-align: center; }
-  .spec-order-print-by-station[open] .spec-dialog-body > :not(.spec-station-tickets) { display: none !important; }
+  .spec-order-print-by-station[open] .spec-print-preview > :not(.spec-station-tickets) { display: none !important; }
   .spec-order-print-by-station[open] .spec-station-tickets { display: block !important; color: #111; font-family: Arial, sans-serif; }
-  .spec-order-print-prebill[open] .spec-dialog-body > :not(.spec-restaurant-prebill) { display: none !important; }
+  .spec-order-print-prebill[open] .spec-print-preview > :not(.spec-restaurant-prebill) { display: none !important; }
   .spec-order-print-prebill[open] .spec-restaurant-prebill { display: block !important; width: 76mm; box-sizing: border-box; margin: 0 auto; color: #111; font-family: Arial, sans-serif; font-size: 12px; }
   .spec-restaurant-prebill > header { display: flex; align-items: center; justify-content: space-between; gap: 8px; border-bottom: 1px dashed #222; padding-bottom: 8px; }
   .spec-restaurant-prebill > header h1 { margin: 0; font-size: 18px; }

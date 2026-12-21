@@ -1097,7 +1097,9 @@ function OrdersPage({ state, onAction, currentUser, routeQuery = {} }: PageProps
   const prebillTemplate = String(restaurantSettings?.data.prebillTemplate || "Clásica");
   const showPrebillUnitPrices = restaurantSettings?.data.prebillShowUnitPrices === "Sí";
   const kitchenPaperClass = ticketPaperClassFor(kitchenTicketPaper), prebillPaperClass = ticketPaperClassFor(prebillPaper);
-  const [status, setStatus] = useState(restaurantSettings?.data.preparationStages === "Encendido" ? "waiting" : "preparing"), [selectedId, setSelectedId] = useState<number | null>(initialOrder?.id ?? null), [addingDeliveryId, setAddingDeliveryId] = useState<number | null>(null), [printingStations, setPrintingStations] = useState(false), [printingPrebill, setPrintingPrebill] = useState(false);
+  const [status, setStatus] = useState(restaurantSettings?.data.preparationStages === "Encendido" ? "waiting" : "preparing"), [selectedId, setSelectedId] = useState<number | null>(initialOrder?.id ?? null), [addingDeliveryId, setAddingDeliveryId] = useState<number | null>(null);
+  const [printMode, setPrintMode] = useState<"order" | "stations" | "prebill" | null>(null);
+  const printingStations = printMode === "stations", printingPrebill = printMode === "prebill";
   const selected = records.find(record => record.id === selectedId), addingDelivery = records.find(record => record.id === addingDeliveryId);
   const closingHour = Number(String(restaurantSettings?.data.dayCloseHour || "00:00").slice(0, 2)) || 0;
   const currentBusinessDay = limaDay(new Date(), closingHour);
@@ -1110,13 +1112,6 @@ function OrdersPage({ state, onAction, currentUser, routeQuery = {} }: PageProps
   const chargeAtOrder = restaurantSettings?.data.payment === "Al pedir";
   const chargeMethod = String(restaurantSettings?.data.paymentMethod || "Efectivo");
   const mutation = useRestaurantMutation(onAction, currentUser, state);
-  useEffect(() => {
-    if (!printingStations && !printingPrebill) return;
-    const afterPrint = () => { setPrintingStations(false); setPrintingPrebill(false); };
-    window.addEventListener("afterprint", afterPrint);
-    const timer = window.setTimeout(() => window.print(), 80);
-    return () => { window.clearTimeout(timer); window.removeEventListener("afterprint", afterPrint); };
-  }, [printingStations, printingPrebill]);
   useEffect(() => {
     if (lastReadyCount.current !== null && readyCount > lastReadyCount.current && soundEnabled && audioContext.current?.state === "running") {
       const context = audioContext.current, oscillator = context.createOscillator(), gain = context.createGain(), now = context.currentTime;
@@ -1163,17 +1158,22 @@ function OrdersPage({ state, onAction, currentUser, routeQuery = {} }: PageProps
       </div>
     </article>)}</div>
     {!visibleOrders.length && <Empty icon={<ChefHat size={38}/>}><p>{activeStatus === "waiting" ? "No hay pedidos en espera." : activeStatus === "preparing" ? "Sin pedidos en preparación." : activeStatus === "ready" ? "Sin pedidos para entregar." : activeStatus === "in-transit" ? "Sin entregas en camino." : activeStatus === "delivered" ? "Sin pedidos entregados hoy." : "No hay pedidos anulados."}</p></Empty>}
-    {selected && <Dialog className={`spec-order-print${printingStations ? " spec-order-print-by-station" : printingPrebill ? " spec-order-print-prebill" : ""}${printingStations && kitchenPaperClass ? ` ${kitchenPaperClass}` : printingPrebill && prebillPaperClass ? ` ${prebillPaperClass}` : ""}${printingStations ? ` ${kitchenTemplateClass(kitchenTicketTemplate)}` : printingPrebill ? ` ${prebillTemplateClass(prebillTemplate)}` : ""}`} title={`Pedido #${orderNumber(selected)}`} onClose={() => setSelectedId(null)} busy={mutation.busy}>
+    {selected && <Dialog className={`spec-order-print${printMode ? " spec-order-print-active" : ""}${printingStations ? " spec-order-print-by-station" : printingPrebill ? " spec-order-print-prebill" : ""}${printingStations && kitchenPaperClass ? ` ${kitchenPaperClass}` : printingPrebill && prebillPaperClass ? ` ${prebillPaperClass}` : ""}${printingStations ? ` ${kitchenTemplateClass(kitchenTicketTemplate)}` : printingPrebill ? ` ${prebillTemplateClass(prebillTemplate)}` : ""}`} title={`Pedido #${orderNumber(selected)}`} onClose={() => { setPrintMode(null); setSelectedId(null); }} busy={mutation.busy}>
       <div className="spec-dialog-body"><p><strong>{value(selected, "clientName")}</strong> · {dateLabel(selected.createdAt)} · <Status status={selected.status}/></p>
         <OrderLines record={selected} state={state} busy={mutation.busy} onTransition={(itemIndex, line, next) => void mutation.run({ type: "module", module: "orders", operation: "transitionOrderItem", id: selected.id, itemIndex, productId: line.productId, status: next, branchId: state.activeBranchId }, next === "waiting" ? "Plato devuelto a espera." : next === "ready" ? "Plato marcado listo." : "Preparación del plato iniciada.")} onCancel={(itemIndex, line) => { const name = state.products.find(product => product.id === line.productId)?.name || "plato"; if (!window.confirm("¿Anular " + line.quantity + " × " + name + "?")) return; void mutation.run({ type: "module", module: "orders", operation: "cancelOrderItem", id: selected.id, itemIndex, productId: line.productId, branchId: state.activeBranchId }, "Plato anulado; el pedido todavía no tenía cobro."); }}/>{selected.data.saleId && ["waiting", "preparing", "ready"].includes(selected.status) && <p className="spec-note">Pedido cobrado: anúlalo completo desde Pedidos para coordinar la devolución y el inventario.</p>}<RestaurantOrderAudit record={selected}/><CancelledOrderItems record={selected}/>{selected.data.service === "Delivery" && <p className="spec-note"><b>Delivery:</b> {value(selected, "deliveryPhone")} · {value(selected, "deliveryAddress")} · {value(selected, "deliveryChannel")}{number(selected, "deliveryFee") > 0 ? ` · Envío ${orderMoney(selected, number(selected, "deliveryFee"))} (${value(selected, "deliveryFeePayer")})` : ""}</p>}{value(selected, "prepStation") && <p className="spec-order-station"><b>Estación:</b> {value(selected, "prepStation")}</p>}
         {value(selected, "notes") && <p className="spec-note">{value(selected, "notes")}</p>}{value(selected, "ticketFooter") && <p className="spec-order-footer">{value(selected, "ticketFooter")}</p>}
         <div className="spec-total"><span>Total</span><strong>{orderMoney(selected, number(selected, "total"))}</strong></div><Feedback error={mutation.error}/>
         {selected.status === "cancelled" ? <p className="spec-note">Pedido anulado{selected.data.saleId ? " · comprobantes principal y adicionales anulados, inventario restaurado y devoluciones enlazadas en Caja Chica" : " · sin comprobante ni pagos enlazados"}.</p> : selected.data.saleId ? <p className="success-message">Cobrado · comprobante local #{number(selected, "saleId")}{Array.isArray(selected.data.deliverySupplementSaleNumbers) && selected.data.deliverySupplementSaleNumbers.length > 0 ? ` · adiciones: ${(selected.data.deliverySupplementSaleNumbers as string[]).join(", ")}` : ""}</p> : <p className="muted">{chargeAtOrder ? `El cobro se registra al pedir mediante ${chargeMethod}.` : selected.status === "delivered" ? `Se cobrará mediante ${chargeMethod}; al confirmar, se actualiza el inventario.` : "El cobro se habilita al marcar el pedido como entregado."}</p>}
-        {printingStations && <OrderStationTickets record={selected} state={state} showPrices={showKitchenTicketPrices}/>}
-        {printingPrebill && <RestaurantPrebill record={selected} state={state} template={prebillTemplate} showUnitPrices={showPrebillUnitPrices}/>}
+        {printMode && <section className="spec-print-preview" aria-label="Vista previa de impresión">
+          <h3>Vista previa · {printMode === "order" ? "Pedido" : printingStations ? "Comandas por estación" : "Precuenta"}</h3>
+          {printMode === "order" && <RestaurantOrderSheet record={selected} state={state}/>}
+          {printingStations && <OrderStationTickets record={selected} state={state} showPrices={showKitchenTicketPrices}/>}
+          {printingPrebill && <RestaurantPrebill record={selected} state={state} template={prebillTemplate} showUnitPrices={showPrebillUnitPrices}/>}
+          <div className="spec-print-preview-actions"><button type="button" className="btn" onClick={() => setPrintMode(null)}>Cerrar vista previa</button><button type="button" className="btn primary" onClick={() => window.print()}>Imprimir / guardar PDF</button></div>
+        </section>}
       </div>
-      <footer>{selected.data.saleId && <Link className="btn" href={saleReceiptHref(number(selected, "saleId"), state, value(selected, "branchId") || state.activeBranchId, value(selected, "warehouseId"))}>Ver comprobante</Link>}<button className="btn" onClick={() => window.print()}>Imprimir pedido</button><button className="btn" onClick={() => { setPrintingPrebill(false); setPrintingStations(true); }}>Imprimir comandas por estación</button><button className="btn" disabled={selected.status === "cancelled"} onClick={() => { setPrintingStations(false); setPrintingPrebill(true); }}>Imprimir precuenta</button>
-        {["waiting", "preparing"].includes(selected.status) && selected.data.service === "Delivery" && <button className="btn" onClick={() => { setSelectedId(null); setAddingDeliveryId(selected.id); }}>Agregar productos</button>}
+      <footer>{selected.data.saleId && <Link className="btn" href={saleReceiptHref(number(selected, "saleId"), state, value(selected, "branchId") || state.activeBranchId, value(selected, "warehouseId"))}>Ver comprobante</Link>}<button className="btn" onClick={() => setPrintMode("order")}>Imprimir pedido</button><button className="btn" onClick={() => setPrintMode("stations")}>Imprimir comandas por estación</button><button className="btn" disabled={selected.status === "cancelled"} onClick={() => setPrintMode("prebill")}>Imprimir precuenta</button>
+        {["waiting", "preparing"].includes(selected.status) && selected.data.service === "Delivery" && <button className="btn" onClick={() => { setPrintMode(null); setSelectedId(null); setAddingDeliveryId(selected.id); }}>Agregar productos</button>}
         {selected.status !== "cancelled" && !selected.data.saleId && (chargeAtOrder || selected.status === "delivered") && <button className="btn primary" disabled={mutation.busy} onClick={() => mutation.run({ type: "module", module: "orders", operation: "checkout", id: selected.id, branchId: state.activeBranchId }, "Pedido cobrado. Venta e inventario actualizados.")}>Confirmar cobro {orderMoney(selected, number(selected, "total"))}</button>}
         {["waiting", "preparing", "ready", "in-transit", "delivered"].includes(selected.status) && <button className="btn" disabled={mutation.busy} onClick={() => void cancelOrder()}>Anular pedido</button>}
       </footer>
@@ -1418,6 +1418,26 @@ function RestaurantOrderAudit({ record }: { record: ModuleRecord }) {
   return <details className="spec-note"><summary>Historial de responsables ({entries.length})</summary><ul>{entries.map((entry, index) => <li key={`${String(entry.createdAt || index)}-${index}`}>{String(entry.action || "Acción")} · {String(entry.staffName || "Colaborador")}{entry.staffCode ? ` (${String(entry.staffCode)})` : ""} · {dateTimeLabel(String(entry.createdAt || ""))}</li>)}</ul></details>;
 }
 
+function RestaurantOrderSheet({ record, state }: { record: ModuleRecord; state: AppState }) {
+  const items = Array.isArray(record.data.items) ? record.data.items as unknown as SavedOrderLine[] : [];
+  return <article className="spec-restaurant-order-sheet">
+    <header><h2>PEDIDO #{orderNumber(record)}</h2><strong>{labels[record.status] || record.status}</strong></header>
+    <p>{dateTimeLabel(record.createdAt)} · {value(record, "service")}</p>
+    <p>{value(record, "clientName") || "Cliente"}</p>
+    {record.data.service === "Delivery" && <p>Delivery: {value(record, "deliveryPhone")} · {value(record, "deliveryAddress")} · {value(record, "deliveryChannel")}</p>}
+    <ul>{items.map((line, index) => <li key={`${line.productId}-${index}`}>
+      <span>{line.quantity} × {state.products.find(product => product.id === line.productId)?.name || `Producto #${line.productId}`}
+        {line.comboName ? ` · ${line.comboName}` : ""}{line.comboSelections?.length ? ` · ${line.comboSelections.join(", ")}` : ""}
+        {line.dishOptions?.length ? ` · ${line.dishOptions.map(option => restaurantDishOptionLabel(option)).join(", ")}` : ""}
+        {line.quickNotes?.length ? ` · ${line.quickNotes.map(note => note.name).join(", ")}` : ""}</span>
+      <strong>{orderMoney(record, round(line.quantity * line.price + Number(line.icbperAmount || 0)))}</strong>
+    </li>)}</ul>
+    {record.data.deliveryFeePayer === "El restaurante" && number(record, "deliveryFee") > 0 && <p>Envío: {orderMoney(record, number(record, "deliveryFee"))}</p>}
+    <p><strong>Total: {orderMoney(record, number(record, "total"))}</strong></p>
+    {value(record, "notes") && <p>Observaciones: {value(record, "notes")}</p>}
+  </article>;
+}
+
 function OrderStationTickets({ record, state, showPrices }: { record: ModuleRecord; state: AppState; showPrices: boolean }) {
   const items = Array.isArray(record.data.items) ? record.data.items as unknown as SavedOrderLine[] : [];
   const tickets = new Map<string, SavedOrderLine[]>();
@@ -1425,7 +1445,7 @@ function OrderStationTickets({ record, state, showPrices }: { record: ModuleReco
     const station = item.prepStation || value(record, "prepStation") || "Sin estación";
     tickets.set(station, [...(tickets.get(station) || []), item]);
   }
-  return <div className="spec-station-tickets" aria-hidden="true">{[...tickets.entries()].map(([station, lines]) => <article className="spec-station-ticket" key={station}>
+  return <div className="spec-station-tickets">{[...tickets.entries()].map(([station, lines]) => <article className="spec-station-ticket" key={station}>
     <header><strong>COMANDA · {station.toLocaleUpperCase("es")}</strong><b>Pedido #{orderNumber(record)}</b></header>
     <p>{dateLabel(record.createdAt)} · {value(record, "service")}{number(record, "tableId") ? ` · Mesa ${getRecords(state, "tables").find(table => table.id === number(record, "tableId"))?.data.name || number(record, "tableId")}` : ""}</p>
     {record.data.service === "Delivery" && <p>{value(record, "clientName")} · {value(record, "deliveryPhone")} · {value(record, "deliveryAddress")}</p>}
@@ -1450,7 +1470,7 @@ function RestaurantPrebill({ record, state, template, showUnitPrices }: { record
   const restaurantSettings = getRecords(state, "restaurant-settings")[0];
   const footer = String(restaurantSettings?.data.prebillFooter || "Precuenta informativa · No es comprobante de pago. Solicita tu boleta o factura al pagar.");
   const table = getRecords(state, "tables").find(item => item.id === number(record, "tableId"));
-  return <article className="spec-restaurant-prebill" aria-hidden="true">
+  return <article className="spec-restaurant-prebill">
     {template === "Con tu negocio" && <section className="spec-prebill-business"><h2>{businessName}</h2>{address && <p>{address}</p>}{phone && <p>{phone}</p>}</section>}
     <header><h1>PRE-CUENTA</h1><strong>Pedido #{orderNumber(record)}</strong></header>
     {template === "Para factura" && <section className="spec-prebill-invoice"><p>Razón social: __________________________________</p><p>RUC: __________________________________________</p></section>}

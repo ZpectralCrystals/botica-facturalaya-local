@@ -414,3 +414,21 @@ flowchart LR
   K -.-> L[Estados aceptados en segunda SQLite temporal]
   M[Impresión de pedido, comanda y precuenta] -.-> N[Pendiente de aceptación]
 ```
+
+### Vistas previas de Restaurante — 21 de diciembre
+
+Se cambió la impresión para abrir primero una vista previa visible. Pedido, comandas por estación y precuenta tienen contenido propio; «Imprimir / guardar PDF» abre el diálogo del navegador desde un clic explícito. Cerrar la vista previa no modifica el pedido.
+
+En `npm run acceptance:ui`, con SQLite desechable, se creó por POS un pedido de un producto por S/59. La UI mostró la vista Pedido con número, estado, línea y total; Comandas mostró «SIN ESTACIÓN» y la línea; Precuenta mostró la línea, total S/59 y aviso informativo. Se cerró el servidor temporal y se eliminó su carpeta. `npm run check` aprobó lint, TypeScript y build. No se verificó la salida del diálogo nativo, el PDF generado ni una impresora física.
+
+```mermaid
+flowchart LR
+  A[Pedido local] --> B{Elegir vista previa}
+  B --> C[Pedido: líneas y total]
+  B --> D[Comandas: agrupar por estación]
+  B --> E[Precuenta: líneas y saldo disponible]
+  C --> F[Imprimir o guardar PDF]
+  D --> F
+  E --> F
+  F -.-> G[Salida nativa y paginación por verificar]
+```

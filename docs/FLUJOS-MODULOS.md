@@ -1638,3 +1638,19 @@ flowchart LR
   J[Preparando → Listo → En camino → Entregado] --> K[Estados aceptados en segunda SQLite temporal]
   L[Impresión: pedido, comanda y precuenta] -.-> M[Pendiente]
 ```
+
+### Impresión de Restaurante: vista previa — 21/12/2026
+
+La pantalla Pedidos abre una vista previa de pedido, comandas agrupadas por estación o precuenta. El usuario puede cambiar de vista, cerrarla o pulsar «Imprimir / guardar PDF» para invocar el diálogo del navegador. La vista no registra ventas ni movimientos. Se verificaron las tres vistas con un pedido S/59 en SQLite temporal. La salida PDF, los saltos de página y la impresora física siguen sin verificar.
+
+```mermaid
+flowchart LR
+  A[Pedido local] --> B{Vista previa}
+  B --> C[Pedido]
+  B --> D[Comandas por estación]
+  B --> E[Precuenta]
+  C --> F[Diálogo de impresión]
+  D --> F
+  E --> F
+  F -.-> G[Verificar PDF y paginación]
+```

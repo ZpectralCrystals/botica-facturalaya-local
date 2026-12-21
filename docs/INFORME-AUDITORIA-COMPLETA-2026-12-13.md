@@ -15,6 +15,8 @@ La copia tampoco es un emisor fiscal: comprobantes, guías, resúmenes y vistas 
 
 ## Evidencia de esta revisión
 
+**21/12:** se corrigió el flujo de impresión de Restaurante: cada documento abre una vista previa y requiere un clic explícito para imprimir. En SQLite temporal se comprobaron pedido, comanda y precuenta de S/59 por UI. `npm run check` aprobó. La salida nativa, PDF y paginación siguen pendientes. [Prueba y diagrama](PRUEBAS-FUNCIONALES.md#vistas-previas-de-restaurante--21-de-diciembre).
+
 | Comprobación | Resultado | Qué demuestra |
 |---|---|---|
 | `npm test` | 34 aprobados, 0 fallidos; repetido el 16/12 | Incluye ventas por sucursal, aislamiento de resúmenes, sobrepago PEN, límites de auditoría y cierre USD tras abonos parciales. Reglas backend en bases temporales. |

@@ -1,6 +1,6 @@
 # Continuidad del cierre local
 
-Actualizado: 17 de diciembre de 2026, America/Lima.
+Actualizado: 21 de diciembre de 2026, America/Lima.
 
 ## Objetivo y estado
 
@@ -39,7 +39,9 @@ Hotel básico también completado por UI: habitación, reserva S/100 con adelant
 
 **Punto exacto verificado:** Taller se configuró en entorno temporal con `OS01`, se recibió un equipo de serie `UI-WORK-SN-0001`, y la orden pasó por diagnóstico, repuestos, aprobación, reparación, control y entrega. Orden `OS01-000001`; producto `Producto compras UI`, stock 2→1 al iniciar reparación; intento de entrega con saldo S/69 bloqueado; abonos `TALLER-UI-30` por S/30 transferencia y `TALLER-UI-39` por S/39 tarjeta; saldo cero; recibo `NV01-00000001`. Caja mostró ambos ingresos, suma S/69 y enlaces «Taller OS01-000001 · NV01-00000001». La actividad y el historial de pagos quedaron visibles en el detalle de la orden. Hotel y Taller UI se hicieron en instancias temporales separadas. El servidor Taller del puerto 59584 se detuvo; el puerto quedó cerrado y se borró su directorio temporal. El servidor habitual del puerto 3000 respondió `/health` con HTTP 200.
 
-Siguiente trabajo: aceptar impresión de pedido/comanda/precuenta y avanzar las variantes pendientes de Restaurante/Hotel; el cobro, reverso de Delivery y su seguimiento hasta Entregado ya están aceptados en SQLite temporal. Para Taller quedan devolución por lotes, garantía/revisión, agenda de citas, PIN/colaborador y enlace público, sin reabrir el caso básico ya aceptado.
+El 21/12 se sustituyó la impresión automática por vistas previas explícitas de pedido, comandas y precuenta. UI temporal: pedido S/59, comanda sin estación y precuenta S/59 visibles. `npm run check` aprobó. El diálogo nativo, PDF y paginación física aún requieren aceptación. [Evidencia y diagrama](PRUEBAS-FUNCIONALES.md#vistas-previas-de-restaurante--21-de-diciembre).
+
+Siguiente trabajo: verificar la salida PDF y paginación de las vistas previas; avanzar variantes de Restaurante/Hotel. Para Taller quedan devolución por lotes, garantía/revisión, agenda de citas, PIN/colaborador y enlace público, sin reabrir el caso básico ya aceptado.
 
 La suite HTTP ya cubre casos básicos; no basta volver a ejecutarla para aceptar esta UI. No afirmar paridad externa donde la cuenta fuente no aportó casos.
 
